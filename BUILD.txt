@@ -100,3 +100,25 @@ This value is compiled into the GRF itself. The minimum compatible value
 remains 14 to preserve compatibility with the same object IDs in v14;
 versions 13 and earlier use incompatible IDs.
 See LICENSE for the GPL v2 terms.
+
+4x 32bpp extrazoom fork build
+-----------------------------
+Dependencies added by this fork: scipy>=1.11 (used by 4x model refiners).
+
+Full 4x 32bpp package:
+
+    python -B assets/chinese-landmarks/render_assets.py --no-comparison --compile --extra-zoom --density 4
+
+This writes build/current/grf/oriental-pearl.grf with:
+  - 1x 8bpp spritesets (unchanged from the original 1x models)
+  - 1050 alternative_sprites at ZOOM_LEVEL_IN_4X / BIT_DEPTH_32BPP
+
+Per-asset densities:
+  oriental-pearl: 5, tiananmen: 5, temple-of-heaven: 6, procedural models: 4.
+Incremental rebuild on a 16 GB machine (one asset per process):
+
+    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only pearl --extra-zoom --compile --no-comparison --density 5
+    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only temple --extra-zoom --compile --no-comparison --density 5
+    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only tiananmen --extra-zoom --compile --no-comparison --density 5
+
+Release GRF copies live in dist-4x/.  See README.md for details.

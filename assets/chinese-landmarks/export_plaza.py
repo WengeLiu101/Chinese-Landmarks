@@ -5,21 +5,29 @@ in screen space in all four views. Ground pattern does not rotate with props.
 """
 import numpy as np
 from render_core import trace_model, shade, indexed, stone_ground, PROP_SAMPLING, DEFAULT_SCENE
+from plaza_material import px
 
 KINDS = ['plain', 'walkers', 'meeting', 'bench', 'tree']
 OBJECT_IDS = {'plain': 2, 'walkers': 6, 'meeting': 7, 'bench': 8, 'tree': 9}
 VIEWS = {kind: 1 if kind == 'plain' else 4 for kind in KINDS}
-ORIGIN = (48, 24)
+def origin():
+    """道具渲染的 1x 起点（屏幕像素），随 ZOOM 缩放。"""
+    return px(48, 24)
 # Model IDs and deliberate DOS ramps. Clothing is subdued and non-company-colour.
 RAMPS = {1: [8, 10, 11, 12], 2: [32, 33, 34, 35], 3: [1, 2, 3, 4],
          4: [16, 17, 18, 19], 5: [178, 179, 180, 181], 6: [116, 118, 120, 121],
          7: [89, 90, 91, 92], 8: [7, 8, 9, 10], 9: [12, 13, 14, 14]}
 
 
-def make_model(kind):
-    a = np.zeros((40, 40, 24), np.uint8)
+def make_model(kind, density=1):
+    """Small deterministic props. density>1 rebuilds the geometry on a finer
+    grid (same physical shape, d times more voxels) instead of blurring the
+    coarse array — that is what makes the 4x pass real resolution."""
+    d = int(density)
+    assert d >= 1
+    a = np.zeros((40 * d, 40 * d, 24 * d), np.uint8)
     def box(x1, y1, z1, x2, y2, z2, material):
-        a[x1:x2+1, y1:y2+1, z1:z2+1] = material
+        a[x1*d:x2*d+d, y1*d:y2*d+d, z1*d:z2*d+d] = material
     def person(x, y, clothing=4, facing=1, seated=False, child=False):
         # Adults occupy 5 model units; children occupy 4.
         if seated:
@@ -60,14 +68,14 @@ def make_model(kind):
         box(16, 16, 1, 23, 23, 1, 2)
         box(19, 19, 2, 20, 20, 9, 2)
         x, y, z = np.indices(a.shape)
-        leaves = ((x-19.5)/5)**2 + ((y-19.5)/5)**2 + ((z-11)/5)**2 <= 1
+        leaves = ((x-19.5*d)/(5*d))**2 + ((y-19.5*d)/(5*d))**2 + ((z-11*d)/(5*d))**2 <= 1
         a[leaves] = 7
         person(29, 29, 4)
     return a
 
 
 def render(a, kind, view, *, lighting=DEFAULT_SCENE):
-    frame = trace_model(a, view, (96, 80), ORIGIN, PROP_SAMPLING)
+    frame = trace_model(a, view, px(96, 80), origin(), PROP_SAMPLING)
     mat, point = frame.mat, frame.point
     light = shade(frame.normal, frame.shadow, lighting.standard)
     foliage = mat == 7

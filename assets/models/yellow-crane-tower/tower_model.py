@@ -3,10 +3,14 @@
 Storey widths/heights follow Huanghelou Cangsang chapter 9. Roof projections,
 terrace and opening layout are photo estimates, not survey dimensions.
 """
+import os
 import numpy as np
 from export_plaza import make_model as make_prop
 
 SIZE, HEIGHT = 120, 128
+# Extrazoom discretisation: the same physical shape rendered on a grid DENSITY
+# times finer in every axis. DENSITY=1 reproduces the native-rate model exactly.
+DENSITY = int(os.environ.get('OPRL_DENSITY', 1))
 ART_SCALE = 3.5
 # Add eight model units to each middle gallery. Footprint and overall height
 # stay fixed while roof curvature and architectural details are refined.
@@ -56,16 +60,23 @@ def roof_height(x, y, roof, top=False):
 
 
 def make_model(art_scale=ART_SCALE):
-    a = np.zeros((SIZE,SIZE,HEIGHT),np.uint8)
-    a[:,:,0] = GROUND
-    factor = art_scale/2
-    xx,yy,zz = np.indices(a.shape,dtype=np.float32)
-    x,y,z = (xx+.5-60)/factor,(yy+.5-60)/factor,(zz+.5-1)/factor
+    dens = DENSITY
+    a = np.zeros((SIZE*dens,SIZE*dens,HEIGHT*dens),np.uint8)
+    a[:,:,0:dens] = GROUND
+    factor = art_scale/2*dens
+    # 坐标用三条 1D 广播轴，而不是 np.indices 的整块 3D float32：
+    # 480×480×512 时 np.indices 自身就要 1.35GB，再派生 x/y/z 三份共 2.7GB，
+    # 16GB 机器在 d=4 直接 commit 耗尽（2026-11-21 实测 450MB 分配失败）。
+    x = ((np.arange(a.shape[0],dtype=np.float32)+.5-60*dens)/factor)[:,None,None]
+    y = ((np.arange(a.shape[1],dtype=np.float32)+.5-60*dens)/factor)[None,:,None]
+    z = ((np.arange(a.shape[2],dtype=np.float32)+.5-dens)/factor)[None,None,:]
     floor_z = z-PLINTH
 
     def box(x0,y0,z0,x1,y1,z1,material):
-        lo = np.rint([60+x0*factor,60+y0*factor,1+z0*factor]).astype(int)
-        hi = np.rint([60+x1*factor,60+y1*factor,1+z1*factor]).astype(int)
+        lo = np.rint([60*dens+x0*factor,60*dens+y0*factor,
+                      dens+z0*factor]).astype(int)
+        hi = np.rint([60*dens+x1*factor,60*dens+y1*factor,
+                      dens+z1*factor]).astype(int)
         a[lo[0]:hi[0],lo[1]:hi[1],lo[2]:hi[2]] = material
 
     def perimeter(core,bay,outer,bottom,top,material,posts=False,entry=False):
@@ -189,9 +200,14 @@ def make_model(art_scale=ART_SCALE):
     radius = np.interp(crown_z,heights,radii)
     a[(crown_z>=46.25)&(crown_z<51.4)&(radial<=radius)] = GOLD
     a[(crown_z>50.7)&(crown_z<=51.4)&(radial<.51)] = RED
-    # Four public-size adults; no rescaling with the building.
+    # Four public-size adults; no rescaling with the building. The props are
+    # authored at 40 voxels/tile, so slice first then upsample with np.repeat.
     person = make_prop('walkers')[10:13,12:14,1:6]
+    person = np.repeat(np.repeat(np.repeat(person,dens,0),dens,1),dens,2)
+    person_shape = person.shape
     for px,py in ((16,48),(18,54),(96,84),(91,91)):
-        target = a[px:px+3,py:py+2,1:6]
+        px, py = px*dens, py*dens
+        target = a[px:px+person_shape[0],py:py+person_shape[1],
+                   dens:dens+person_shape[2]]
         target[person!=0] = person[person!=0]+PROP_OFFSET
     return a

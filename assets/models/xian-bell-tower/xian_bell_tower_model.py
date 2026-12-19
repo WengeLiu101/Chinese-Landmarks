@@ -1,10 +1,14 @@
 """Xi'an Bell Tower: measured base/height, photo-estimated timber and roofs."""
+import os
 import numpy as np
 from export_plaza import make_model
 
 ART_SCALE = 4.0
 UNITS_PER_METRE = ART_SCALE / 2
-SIZE, HEIGHT = 120, 96
+# Voxels per logical model unit. The physical shape is authored in metres; at
+# DENSITY = d the same shape is discretized with d times finer voxels.
+DENSITY = int(os.environ.get('OPRL_DENSITY', 1))
+SIZE, HEIGHT = 120 * DENSITY, 96 * DENSITY
 GROUND, BRICK, STONE, RED, DARK, GREEN, RIDGE, GOLD, PAINT = range(1, 10)
 STAIR_STONE = 10
 WOOD_TRIM = 11
@@ -26,12 +30,12 @@ def roof_height(x, y, roof):
 
 def make_building():
     a = np.zeros((SIZE, SIZE, HEIGHT), np.uint8)
-    a[:, :, 0] = GROUND
-    factor = UNITS_PER_METRE
+    a[:, :, :DENSITY] = GROUND
+    factor = UNITS_PER_METRE * DENSITY
 
     def box(x0, y0, z0, x1, y1, z1, material):
-        low = np.rint([SIZE/2+x0*factor, SIZE/2+y0*factor, 1+z0*factor]).astype(int)
-        high = np.rint([SIZE/2+x1*factor, SIZE/2+y1*factor, 1+z1*factor]).astype(int)
+        low = np.rint([SIZE/2+x0*factor, SIZE/2+y0*factor, DENSITY+z0*factor]).astype(int)
+        high = np.rint([SIZE/2+x1*factor, SIZE/2+y1*factor, DENSITY+z1*factor]).astype(int)
         a[low[0]:high[0], low[1]:high[1], low[2]:high[2]] = material
 
     def rail(half, z, material=STONE, north_gap=False, cap_material=STONE, posts=11):
@@ -53,15 +57,15 @@ def make_building():
     box(-17.75, -17.75, 0, 17.75, 17.75, 8.6, BRICK)
     box(-17.95, -17.95, 0, 17.95, 17.95, .45, STONE)
     box(-17.95, -17.95, 8.1, 17.95, 17.95, 8.6, STONE)
-    xx, yy, zz = np.indices(a.shape, dtype=float)
-    x, y, z = (xx+.5-SIZE/2)/factor, (yy+.5-SIZE/2)/factor, (zz+.5-1)/factor
+    xx, yy, zz = np.ogrid[:SIZE, :SIZE, :HEIGHT]
+    x, y, z = (xx+.5-SIZE/2)/factor, (yy+.5-SIZE/2)/factor, (zz+.5-DENSITY)/factor
     # Both crossing tunnels are real voids, including their semicircular vaults.
     for transverse, along in ((x, y), (y, x)):
         arch = (abs(transverse)<3) & (z>=0) & ((z<3) | ((z-3)**2+transverse**2<9))
         rim = ((abs(transverse)<3.65) & (z>=0) & ((z<3) | ((z-3)**2+transverse**2<3.65**2))
                & (abs(along)>17.0) & (abs(along)<18.0) & (a != 0))
         a[rim] = STONE
-        a[arch & (abs(along)<18.1) & (zz>=1)] = 0
+        a[arch & (abs(along)<18.1) & (zz>=DENSITY)] = 0
     rail(17.2, 8.6, north_gap=True)
 
     # North stair flights climb inward from the two corners to a shared landing.
@@ -127,7 +131,10 @@ def make_building():
 
     # Two sparse visitors use the shared adult geometry, independent of art scale.
     person = make_model('walkers')[10:13, 12:14, 1:6]
+    # Slice the 40-unit prop (logical 1x), then upsample to the active density.
+    person = np.repeat(np.repeat(np.repeat(person, DENSITY, 0), DENSITY, 1), DENSITY, 2)
     for px, py in ((91, 109), (105, 92)):
-        target = a[px:px+3, py:py+2, 1:6]
+        px, py = px*DENSITY, py*DENSITY
+        target = a[px:px+3*DENSITY, py:py+2*DENSITY, DENSITY:6*DENSITY]
         target[person != 0] = person[person != 0]+PROP_OFFSET
     return a

@@ -4,6 +4,7 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_core import DEFAULT_SCENE, trace_model, shade, indexed, stone_ground, finish
+from plaza_material import px
 from export_plaza import RAMPS as PROP_RAMPS
 from canton_tower_model import (STONE, COLUMN, RING, BRACE, CORE, GLASS, DECK, RED,
                                 PROP_OFFSET, section, UNITS_PER_METRE)
@@ -22,7 +23,7 @@ RAMPS = {
 
 
 def render(model, view, *, lighting=DEFAULT_SCENE):
-    frame = trace_model(model, view, canvas=(224, 448), origin=(112, 332))
+    frame = trace_model(model, view, canvas=px(224, 448), origin=px(112, 332))
     normal = frame.normal.copy()
     # Smooth the 24 cylindrical columns only; projection, ray visibility,
     # cast shadows and light response remain entirely in render_core.

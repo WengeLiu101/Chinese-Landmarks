@@ -1,32 +1,42 @@
 """Xinghai Square before 2016: central star plaza and the Nine-Dragon Huabiao."""
+import os
 import numpy as np
 from PIL import Image, ImageDraw
 from export_plaza import make_model
 
-SIZE, HEIGHT = 200, 88
+DENSITY = int(os.environ.get('OPRL_DENSITY', 1))
+SIZE, HEIGHT = 200*DENSITY, 88*DENSITY
 GROUND, STONE, RELIEF, RED_PAVING, GOLD_PAVING, GRASS, BRONZE, GOLD, LAMP_GLASS = range(1, 10)
 DARK_STONE, LAMP_FRAME, LAMP_STONE = 10, 11, 12
 PROP_OFFSET = 32
-CENTER = 100
-OUTER_RADIUS, INNER_RADIUS, RED_RADIUS = 90, 75, 20
-PLAZA_TOP = 4
+CENTER = 100*DENSITY
+OUTER_RADIUS, INNER_RADIUS, RED_RADIUS = 90*DENSITY, 75*DENSITY, 20*DENSITY
+PLAZA_TOP = 4*DENSITY
 HUABIAO_ENLARGEMENT = 1.75
-HUABIAO_TOP = 74  # 70 units above the raised plaza, 56 vertical pixels.
-LAMP_TOP = 38
+HUABIAO_TOP = 74*DENSITY  # 70 units above the raised plaza, 56 vertical pixels.
+LAMP_TOP = 38*DENSITY
 STAR_ANGLE = -np.pi / 2
-LAMP_CENTERS = [(round(CENTER + 61*np.cos(STAR_ANGLE + (k+.5)*2*np.pi/5)),
-                 round(CENTER + 61*np.sin(STAR_ANGLE + (k+.5)*2*np.pi/5))) for k in range(5)]
+LAMP_CENTERS = [(round(CENTER + 61*DENSITY*np.cos(STAR_ANGLE + (k+.5)*2*np.pi/5)),
+                 round(CENTER + 61*DENSITY*np.sin(STAR_ANGLE + (k+.5)*2*np.pi/5))) for k in range(5)]
+
+
+def _layer(z):
+    """Voxel z range a 1x model layer z occupies at the current DENSITY."""
+    return slice(z*DENSITY, (z+1)*DENSITY)
 
 
 def huabiao_point(x, y, z):
-    """Enlarge the entire monument about its base, leaving the plaza fixed."""
-    return (CENTER+(x-CENTER)*HUABIAO_ENLARGEMENT,
-            CENTER+(y-CENTER)*HUABIAO_ENLARGEMENT,
-            PLAZA_TOP+(z-PLAZA_TOP)*HUABIAO_ENLARGEMENT)
+    """Enlarge the entire monument about its base, leaving the plaza fixed.
+
+    Arguments are 1x model units; the result is in DENSITY-scaled voxels.
+    """
+    return (CENTER+(x*DENSITY-CENTER)*HUABIAO_ENLARGEMENT,
+            CENTER+(y*DENSITY-CENTER)*HUABIAO_ENLARGEMENT,
+            PLAZA_TOP+(z*DENSITY-PLAZA_TOP)*HUABIAO_ENLARGEMENT)
 
 
 def huabiao_z(z):
-    return PLAZA_TOP+(z-PLAZA_TOP)*HUABIAO_ENLARGEMENT
+    return PLAZA_TOP+(z*DENSITY-PLAZA_TOP)*HUABIAO_ENLARGEMENT
 
 
 def star_outline(radius=INNER_RADIUS):
@@ -37,7 +47,7 @@ def star_outline(radius=INNER_RADIUS):
         start = radius*np.array([np.cos(a), np.sin(a)])
         end = radius*np.array([np.cos(b), np.sin(b)])
         control = radius*.40*np.array([np.cos((a+b)/2), np.sin((a+b)/2)])
-        for t in np.linspace(0, 1, 49, endpoint=False):
+        for t in np.linspace(0, 1, 49*DENSITY, endpoint=False):
             p = (1-t)**2*start + 2*t*(1-t)*control + t*t*end + CENTER
             points.append(tuple(p))
     return points
@@ -45,22 +55,22 @@ def star_outline(radius=INNER_RADIUS):
 
 def make_model_array():
     model = np.zeros((SIZE, SIZE, HEIGHT), np.uint8)
-    model[:, :, 0] = GROUND
+    model[:, :, _layer(0)] = GROUND
     xx, yy = np.indices((SIZE, SIZE), dtype=float)
     radius = np.hypot(xx+.5-CENTER, yy+.5-CENTER)
 
     # Three low steps, a stone promenade and the five grass pockets.
-    for z, r in ((1, OUTER_RADIUS), (2, OUTER_RADIUS-2), (3, OUTER_RADIUS-4)):
-        model[:, :, z][radius < r] = STONE
-    model[:, :, 3][(radius > 78) & (radius < 84)] = DARK_STONE
+    for z, r in ((1, OUTER_RADIUS), (2, OUTER_RADIUS-2*DENSITY), (3, OUTER_RADIUS-4*DENSITY)):
+        model[:, :, _layer(z)][radius < r] = STONE
+    model[:, :, _layer(3)][(radius > 78*DENSITY) & (radius < 84*DENSITY)] = DARK_STONE
     star_image = Image.new('1', (SIZE, SIZE))
     ImageDraw.Draw(star_image).polygon(star_outline(), fill=1)
     star = np.array(star_image).T
     pockets = (radius < INNER_RADIUS) & ~star
-    model[:, :, 3][pockets] = GRASS
-    model[:, :, 3][star] = GOLD_PAVING
-    model[:, :, 3][radius < RED_RADIUS+1.4] = STONE
-    model[:, :, 3][radius < RED_RADIUS] = RED_PAVING
+    model[:, :, _layer(3)][pockets] = GRASS
+    model[:, :, _layer(3)][star] = GOLD_PAVING
+    model[:, :, _layer(3)][radius < RED_RADIUS+1.4*DENSITY] = STONE
+    model[:, :, _layer(3)][radius < RED_RADIUS] = RED_PAVING
 
     def box(x0, y0, z0, x1, y1, z1, material):
         low = np.floor([x0, y0, z0]).astype(int)
@@ -100,11 +110,11 @@ def make_model_array():
                 ellipsoid(*p, radius, radius, radius, material)
 
     def huabiao_ellipsoid(cx, cy, cz, rx, ry, rz, material):
-        ellipsoid(*huabiao_point(cx,cy,cz),rx*HUABIAO_ENLARGEMENT,
-                  ry*HUABIAO_ENLARGEMENT,rz*HUABIAO_ENLARGEMENT,material)
+        ellipsoid(*huabiao_point(cx,cy,cz),rx*HUABIAO_ENLARGEMENT*DENSITY,
+                  ry*HUABIAO_ENLARGEMENT*DENSITY,rz*HUABIAO_ENLARGEMENT*DENSITY,material)
 
     def huabiao_tube(points, radius, material):
-        tube([huabiao_point(*point) for point in points],radius*HUABIAO_ENLARGEMENT,material)
+        tube([huabiao_point(*point) for point in points],radius*HUABIAO_ENLARGEMENT*DENSITY,material)
 
     # Huabiao: photo-estimated stepped octagonal foot and circular carved drum.
     for z0, z1, r0, r1 in ((4, 5, 8.5, 8.5), (5, 6, 7.5, 7.5),
@@ -112,18 +122,19 @@ def make_model_array():
                            (8, 11, 4.2, 4.2), (11, 12, 5.0, 5.0),
                            (12, 14, 2.6, 2.3)):
         cylinder(CENTER, CENTER, huabiao_z(z0), huabiao_z(z1),
-                 r0*HUABIAO_ENLARGEMENT, STONE, r1*HUABIAO_ENLARGEMENT, sides=8 if z0<8 else 0)
-    cylinder(CENTER, CENTER, huabiao_z(14), huabiao_z(38), 2*HUABIAO_ENLARGEMENT, STONE)
+                 r0*HUABIAO_ENLARGEMENT*DENSITY, STONE, r1*HUABIAO_ENLARGEMENT*DENSITY,
+                 sides=8 if z0<8 else 0)
+    cylinder(CENTER, CENTER, huabiao_z(14), huabiao_z(38), 2*HUABIAO_ENLARGEMENT*DENSITY, STONE)
 
     # Eight simplified relief scrolls around the pedestal; one spiral dragon.
     for angle in np.arange(8)*np.pi/4:
         path = []
-        for t in np.linspace(0, 2*np.pi, 20):
+        for t in np.linspace(0, 2*np.pi, 20*DENSITY):
             theta = angle + .16*np.sin(t)
             path.append((100+4.25*np.cos(theta), 100+4.25*np.sin(theta), 9.4+.9*np.cos(t)))
         huabiao_tube(path, .65, RELIEF)
     path = []
-    for z in np.linspace(14.2, 35, 140):
+    for z in np.linspace(14.2, 35, 140*DENSITY):
         angle = (z-14.2)*2*np.pi/8.5
         path.append((100+2*np.cos(angle), 100+2*np.sin(angle), z))
     huabiao_tube(path, .70, RELIEF)
@@ -135,8 +146,9 @@ def make_model_array():
         huabiao_tube(path, .9, STONE)
         for d, z, rx in ((3.1,35.1,1.5), (5.2,35.2,1.4), (7.3,36.4,1.3)):
             huabiao_ellipsoid(100+side*d, 100, z, rx, .9, 1.3, STONE)
-    cylinder(100, 100, huabiao_z(37), huabiao_z(38), 3.2*HUABIAO_ENLARGEMENT, STONE)
-    cylinder(100, 100, huabiao_z(38), huabiao_z(40), 2.6*HUABIAO_ENLARGEMENT, STONE, 3.0*HUABIAO_ENLARGEMENT)
+    cylinder(CENTER, CENTER, huabiao_z(37), huabiao_z(38), 3.2*HUABIAO_ENLARGEMENT*DENSITY, STONE)
+    cylinder(CENTER, CENTER, huabiao_z(38), huabiao_z(40), 2.6*HUABIAO_ENLARGEMENT*DENSITY, STONE,
+             3.0*HUABIAO_ENLARGEMENT*DENSITY)
 
     # Small crouching beast: haunches, lifted head, forelegs, muzzle and tail.
     huabiao_ellipsoid(100, 99.6, 40.9, 1.5, 1.8, 1.2, STONE)
@@ -150,35 +162,37 @@ def make_model_array():
     # distinct from the ordinary 16-unit public lamp reference. Integer centres
     # give all five the same voxel geometry; pale frames surround tall dark panes.
     for cx, cy in LAMP_CENTERS:
-        cylinder(cx, cy, 4, 5, 4.3, LAMP_STONE, sides=8)
-        cylinder(cx, cy, 5, 6, 3.0, LAMP_STONE, sides=8)
-        cylinder(cx, cy, 6, 8, 2.5, LAMP_STONE)
-        cylinder(cx, cy, 8, 26, 1.8, LAMP_STONE)
-        cylinder(cx, cy, 25, 26, 2.4, LAMP_STONE)
-        cylinder(cx, cy, 26, 27, 4.2, LAMP_STONE, sides=8)
-        box(cx-3,cy-3,27,cx+3,cy+3,35,LAMP_STONE)
-        box(cx-1,cy-3,28,cx+1,cy-2,34,LAMP_FRAME)
-        box(cx-1,cy+2,28,cx+1,cy+3,34,LAMP_FRAME)
-        box(cx-3,cy-1,28,cx-2,cy+1,34,LAMP_FRAME)
-        box(cx+2,cy-1,28,cx+3,cy+1,34,LAMP_FRAME)
-        cylinder(cx,cy,35,36,4.2,LAMP_STONE,sides=8)
+        cylinder(cx, cy, 4*DENSITY, 5*DENSITY, 4.3*DENSITY, LAMP_STONE, sides=8)
+        cylinder(cx, cy, 5*DENSITY, 6*DENSITY, 3.0*DENSITY, LAMP_STONE, sides=8)
+        cylinder(cx, cy, 6*DENSITY, 8*DENSITY, 2.5*DENSITY, LAMP_STONE)
+        cylinder(cx, cy, 8*DENSITY, 26*DENSITY, 1.8*DENSITY, LAMP_STONE)
+        cylinder(cx, cy, 25*DENSITY, 26*DENSITY, 2.4*DENSITY, LAMP_STONE)
+        cylinder(cx, cy, 26*DENSITY, 27*DENSITY, 4.2*DENSITY, LAMP_STONE, sides=8)
+        box(cx-3*DENSITY,cy-3*DENSITY,27*DENSITY,cx+3*DENSITY,cy+3*DENSITY,35*DENSITY,LAMP_STONE)
+        box(cx-1*DENSITY,cy-3*DENSITY,28*DENSITY,cx+1*DENSITY,cy-2*DENSITY,34*DENSITY,LAMP_FRAME)
+        box(cx-1*DENSITY,cy+2*DENSITY,28*DENSITY,cx+1*DENSITY,cy+3*DENSITY,34*DENSITY,LAMP_FRAME)
+        box(cx-3*DENSITY,cy-1*DENSITY,28*DENSITY,cx-2*DENSITY,cy+1*DENSITY,34*DENSITY,LAMP_FRAME)
+        box(cx+2*DENSITY,cy-1*DENSITY,28*DENSITY,cx+3*DENSITY,cy+1*DENSITY,34*DENSITY,LAMP_FRAME)
+        cylinder(cx,cy,35*DENSITY,36*DENSITY,4.2*DENSITY,LAMP_STONE,sides=8)
         for angle in np.arange(4)*np.pi/2:
-            tube([(cx+3.2*np.cos(angle), cy+3.2*np.sin(angle), 35.5),
-                  (cx+4.1*np.cos(angle), cy+4.1*np.sin(angle), 37.4)], .65, LAMP_STONE)
-        cylinder(cx,cy,36,38,.9,LAMP_STONE)
+            tube([(cx+3.2*DENSITY*np.cos(angle), cy+3.2*DENSITY*np.sin(angle), 35.5*DENSITY),
+                  (cx+4.1*DENSITY*np.cos(angle), cy+4.1*DENSITY*np.sin(angle), 37.4*DENSITY)],
+                 .65*DENSITY, LAMP_STONE)
+        cylinder(cx,cy,36*DENSITY,38*DENSITY,.9*DENSITY,LAMP_STONE)
 
     # Nine small bronze ding on the outer stone promenade, with open handles.
     for k in range(9):
         angle = STAR_ANGLE+(k+.5)*2*np.pi/9
-        cx, cy = 100+81*np.cos(angle), 100+81*np.sin(angle)
-        cylinder(cx, cy, 4, 5, 3.2, STONE, sides=4)
+        cx, cy = CENTER+81*DENSITY*np.cos(angle), CENTER+81*DENSITY*np.sin(angle)
+        cylinder(cx, cy, 4*DENSITY, 5*DENSITY, 3.2*DENSITY, STONE, sides=4)
         for theta in np.arange(3)*2*np.pi/3:
-            box(cx+1.6*np.cos(theta)-.5, cy+1.6*np.sin(theta)-.5, 5,
-                cx+1.6*np.cos(theta)+.5, cy+1.6*np.sin(theta)+.5, 7, BRONZE)
-        cylinder(cx, cy, 6, 9, 1.5, BRONZE, 2.4, sides=4 if k%3==0 else 0)
-        cylinder(cx, cy, 8, 9, 1.15, 0)
+            box(cx+1.6*DENSITY*np.cos(theta)-.5*DENSITY, cy+1.6*DENSITY*np.sin(theta)-.5*DENSITY, 5*DENSITY,
+                cx+1.6*DENSITY*np.cos(theta)+.5*DENSITY, cy+1.6*DENSITY*np.sin(theta)+.5*DENSITY, 7*DENSITY, BRONZE)
+        cylinder(cx, cy, 6*DENSITY, 9*DENSITY, 1.5*DENSITY, BRONZE, 2.4*DENSITY, sides=4 if k%3==0 else 0)
+        cylinder(cx, cy, 8*DENSITY, 9*DENSITY, 1.15*DENSITY, 0)
         for sign in (-1,1):
-            tube([(cx+sign*2,cy,8), (cx+sign*2.5,cy,10), (cx+sign*1,cy,10), (cx+sign*1,cy,9)], .6, BRONZE)
+            tube([(cx+sign*2*DENSITY,cy,8*DENSITY), (cx+sign*2.5*DENSITY,cy,10*DENSITY),
+                  (cx+sign*1*DENSITY,cy,10*DENSITY), (cx+sign*1*DENSITY,cy,9*DENSITY)], .6*DENSITY, BRONZE)
 
     # Reuse the public 5-unit adult geometry with different poses/orientations.
     walkers = make_model('walkers')
@@ -186,8 +200,10 @@ def make_model_array():
     positions = ((94,113,0), (101,115,1), (45,94,2), (49,96,0), (65,119,1),
                  (121,72,2), (146,120,0), (72,150,1), (129,153,2), (34,101,0), (161,87,1))
     for k, (cx,cy,variant) in enumerate(positions):
-        prop = np.rot90(people[variant], k%4, axes=(0,1))
+        prop = np.repeat(np.repeat(np.repeat(people[variant], DENSITY, 0), DENSITY, 1), DENSITY, 2)
+        prop = np.rot90(prop, k%4, axes=(0,1))
         nx, ny, nz = prop.shape
+        cx, cy = cx*DENSITY, cy*DENSITY
         base = int(np.nonzero(model[cx,cy])[0].max())+1
         target = model[cx:cx+nx,cy:cy+ny,base:base+nz]
         occupied = prop != 0

@@ -1,7 +1,7 @@
 """Shared native-1x voxel renderer. Adapters supply geometry/material detail."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import numpy as np
-from plaza_material import SCALE, TILE, SHADOW, SHADOW_JOINT, paving
+from plaza_material import DENSITY, SCALE, TILE, SHADOW, SHADOW_JOINT, paving
 
 
 # One screen-space light for diffuse shading AND cast-shadow rays.
@@ -68,6 +68,7 @@ class Frame:
     hit: np.ndarray
     mat: np.ndarray
     xyz: np.ndarray
+    xyz_fine: np.ndarray
     point: np.ndarray
     face: np.ndarray
     normal: np.ndarray
@@ -108,10 +109,24 @@ def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
 
     canvas is (width, height); origin is the projected model (0,0,0).
     Ground coordinates stay in the world plane when the model rotates.
+
+    The model may be DENSITY times finer than the native grid (40 voxels per
+    tile). Internally everything runs on that finer grid; the reported
+    coordinates (point / gx / gy / gi / gj / xyz) are divided back to native
+    "logical" model units so renderers keep their absolute constants.
     """
     a = np.rot90(model, view, axes=(0, 1)).copy()
     nx, ny, nz = a.shape
-    ntx, nty = nx // TILE, ny // TILE
+    per_tile = TILE * DENSITY               # 每格体素数
+    ntx, nty = nx // per_tile, ny // per_tile
+    if DENSITY != 1:
+        # 采样步长同倍放大：与原生 1x 保持同样的绝对精度与耗时
+        sampling = replace(sampling,
+                           building_z=sampling.building_z * DENSITY,
+                           surface_bias=sampling.surface_bias * DENSITY,
+                           surface_shadow_step=sampling.surface_shadow_step * DENSITY,
+                           ground_shadow_step=sampling.ground_shadow_step * DENSITY,
+                           building_step=sampling.building_step * DENSITY)
     width, height = canvas
     py, px = np.indices((height, width), dtype=float)
     u, v = (px + .5 - origin[0]) / SCALE, (py + .5 - origin[1]) / SCALE
@@ -122,13 +137,13 @@ def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
     gmat = a[gi, gj, 0].copy()
     for z in range(1, sampling.building_z):
         gmat = np.where(a[gi, gj, z] > 0, a[gi, gj, z], gmat)
-    go = np.where(gm, gi // TILE + ntx * (gj // TILE), -1)
+    go = np.where(gm, gi // per_tile + ntx * (gj // per_tile), -1)
     hit = np.zeros(gm.shape, bool)
     mat = np.zeros(gm.shape, np.uint8)
     xyz = np.zeros((*gm.shape, 3), np.int16)
     point = np.zeros((*gm.shape, 3), float)
     face = np.zeros(gm.shape, np.uint8)
-    for z in np.arange(nz - .25, sampling.building_z - .01, -sampling.building_step):
+    for z in np.arange(nz - .25 * DENSITY, sampling.building_z - .01 * DENSITY, -sampling.building_step):
         ix = np.floor(z + v - u * .5).astype(int)
         iy = np.floor(z + v + u * .5).astype(int)
         yy, xx = np.nonzero(~hit & (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny))
@@ -146,11 +161,19 @@ def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
         point[yy, xx] = np.stack([t + v[yy, xx] - u[yy, xx] * .5,
                                   t + v[yy, xx] + u[yy, xx] * .5, t], axis=1)
     normal = np.eye(3)[face]
-    bo = xyz[:, :, 0] // TILE + ntx * (xyz[:, :, 1] // TILE)
+    bo = xyz[:, :, 0] // per_tile + ntx * (xyz[:, :, 1] // per_tile)
     shadow = surface_shadow(a, point, normal, hit, sampling)
     gshadow = ground_shadow(a, gx, gy, gm, sampling)
+    xyz_fine = xyz.copy()
+    if DENSITY != 1:
+        gx = gx / DENSITY
+        gy = gy / DENSITY
+        gi = gi // DENSITY
+        gj = gj // DENSITY
+        xyz = xyz // DENSITY
+        point = point / DENSITY
     return Frame(a, tuple(origin), (ntx, nty), gx, gy, gm, gi, gj, gmat, go,
-                 hit, mat, xyz, point, face, normal, bo, shadow, gshadow)
+                 hit, mat, xyz, xyz_fine, point, face, normal, bo, shadow, gshadow)
 
 
 def shade(normal, shadow, lighting=STANDARD):

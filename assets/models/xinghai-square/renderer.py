@@ -4,6 +4,7 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_core import trace_model, shade, indexed, stone_ground, finish, DEFAULT_SCENE, Sampling
+from plaza_material import DENSITY, px
 from export_plaza import RAMPS as PROP_RAMPS
 from xinghai_model import (STONE, RELIEF, RED_PAVING, GOLD_PAVING, GRASS, BRONZE,
                           GOLD, LAMP_GLASS, DARK_STONE, LAMP_FRAME, LAMP_STONE,
@@ -27,7 +28,7 @@ RAMPS = {
 SAMPLING = Sampling(building_step=.125)
 
 
-def render(model, view, *, lighting=DEFAULT_SCENE, canvas=(352,232), origin=(176,48)):
+def render(model, view, *, lighting=DEFAULT_SCENE, canvas=px(352,232), origin=px(176,48)):
     frame = trace_model(model, view, canvas, origin, SAMPLING)
     x,y,z = frame.point.transpose(2,0,1)
     normal = frame.normal.copy()
@@ -37,8 +38,9 @@ def render(model, view, *, lighting=DEFAULT_SCENE, canvas=(352,232), origin=(176
     ix,iy,iz = frame.xyz.transpose(2,0,1)
     plane = frame.hit & (iz<=3) & (frame.face!=2)
     py,px = np.nonzero(plane)
-    adjacent = frame.model[ix[py,px]+(frame.face[py,px]==0),
-                           iy[py,px]+(frame.face[py,px]==1),iz[py,px]]
+    # frame.xyz 是逻辑体素号，frame.model 是高密度数组 → 索引前乘回 DENSITY
+    adjacent = frame.model[(ix[py,px]+(frame.face[py,px]==0))*DENSITY,
+                           (iy[py,px]+(frame.face[py,px]==1))*DENSITY, iz[py,px]*DENSITY]
     normal[py[adjacent!=0],px[adjacent!=0]] = [0,0,1]
     centers = [(100,100,huabiao_z(7),huabiao_z(40),6*HUABIAO_ENLARGEMENT),
                *((cx,cy,8,26,3) for cx,cy in LAMP_CENTERS)]

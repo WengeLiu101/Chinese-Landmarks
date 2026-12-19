@@ -4,6 +4,7 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_core import trace_model, shade, indexed, stone_ground, finish, DEFAULT_SCENE, Sampling
+from plaza_material import DENSITY, px
 from export_plaza import RAMPS as PROP_RAMPS
 from xian_bell_tower_model import (ROOFS, UNITS_PER_METRE, GROUND, BRICK, STONE, RED, DARK,
                    GREEN, RIDGE, GOLD, PAINT, STAIR_STONE, WOOD_TRIM, PROP_OFFSET, roof_height)
@@ -27,9 +28,9 @@ RAMPS = {
 SAMPLING = Sampling(building_step=.125)
 
 
-def render(model, view, *, lighting=DEFAULT_SCENE, canvas=(224, 176), origin=(112, 52)):
+def render(model, view, *, lighting=DEFAULT_SCENE, canvas=px(224, 176), origin=px(112, 52)):
     frame = trace_model(model, view, canvas, origin, SAMPLING)
-    size = model.shape[0]
+    size = model.shape[0] / DENSITY      # frame.point 是逻辑单位，这里也要逻辑尺寸
     x, y, z = frame.point.transpose(2, 0, 1)
     # Roof/base textures are symmetric; no inverse rotation needed. World paving
     # remains untouched, and the normals below are already in the rotated frame.

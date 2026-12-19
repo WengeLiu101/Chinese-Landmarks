@@ -2,3 +2,4 @@
 Pillow>=10.2,<13
 numpy>=2,<3
 nml==0.7.5
+scipy>=1.11

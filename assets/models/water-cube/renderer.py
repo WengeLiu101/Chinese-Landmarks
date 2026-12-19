@@ -17,7 +17,7 @@ from water_cube_model import (make_building, cushions, PANELS, LOW, HIGH, BASE, 
                    COPING, PROP_OFFSET)
 from render_core import (trace_model, shade, indexed, stone_ground, finish,
                          surface_shadow, DEFAULT_SCENE, DEFAULT_SAMPLING)
-from plaza_material import PALETTE, SCALE, save_p, validate_png, paving
+from plaza_material import DENSITY, PALETTE, SCALE, save_p, validate_png, paving, px
 from sprite_pipeline import save_render, export_tiles
 from voxel_io import native_vox
 from render_assets import CURRENT, adapter
@@ -41,10 +41,10 @@ RAMPS = {
 BG, PANEL, INK, MUTED, ACCENT = '#1b2832', '#243640', '#eef4f4', '#a9c3cc', '#95d2e5'
 
 
-def render(model, view, *, lighting=DEFAULT_SCENE, canvas=(288, 176), origin=(144, 32), offset=0):
+def render(model, view, *, lighting=DEFAULT_SCENE, canvas=px(288, 176), origin=px(144, 32), offset=0):
     frame = trace_model(model, view, canvas, origin)
     x, y, z = frame.point.transpose(2, 0, 1)
-    size = model.shape[0]
+    size = model.shape[0] / DENSITY      # frame.point 是逻辑单位，这里也要逻辑尺寸
     if view == 1:
         x, y = y, size-x
     elif view == 2:
@@ -238,11 +238,11 @@ def main():
     connected = np.zeros((240, 240, model.shape[2]), np.uint8)
     connected[:, :, 0] = STONE
     connected[40:200, 40:200] = model
-    context = render(connected, 0, canvas=(416, 256), origin=(208, 32), offset=40)
+    context = render(connected, 0, canvas=px(416, 256), origin=px(208, 32), offset=px(40))
     save_p(context[4], OUT/'plaza-connection-1x-8bpp.png')
     # Compare the entire outer ground ring with the public paving at its world phase.
     yy, xx = np.indices(context[0].shape, dtype=float)
-    u, v = (xx+.5-208)/SCALE, (yy+.5-32)/SCALE
+    u, v = (xx+.5-px(208))/SCALE, (yy+.5-px(32))/SCALE
     gx, gy = np.floor(v-u*.5).astype(int), np.floor(v+u*.5).astype(int)
     border = (gx >= 0) & (gy >= 0) & (gx < 240) & (gy < 240) & ((gx < 8) | (gy < 8) | (gx >= 232) | (gy >= 232))
     assert np.array_equal(context[4][border], paving(gx, gy)[border])
