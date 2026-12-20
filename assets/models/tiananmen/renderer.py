@@ -8,7 +8,7 @@ SOURCE = Path(__file__).resolve().parent
 sys.path.insert(0, str(SOURCE))
 import tiananmen_tower as tower
 from plaza_material import DENSITY, SCALE, ZOOM, px as zoom_px, paving
-from render_core import DEFAULT_SCENE, finish, indexed, shade, trace_model
+from render_core import DEFAULT_SCENE, finish, indexed as index_material, shade, trace_model
 
 RAMPS = {
     1: [4, 5, 6, 7, 8, 9, 10, 11],
@@ -24,6 +24,8 @@ RAMPS = {
     11: [7, 8, 9, 10, 11, 12, 13, 14],
     12: [114, 115, 116, 117, 118, 120, 121],
     13: [16, 17, 18, 19, 20],
+    14: [212, 212, 212, 212],
+    15: [114, 115, 116, 117],
     tower.TILE: [61, 61, 62, 62, 63, 63, 64, 64, 64, 192, 192, 192, 193, 65, 65, 195, 195],
     tower.CAP: [61, 62, 63, 64, 65, 193, 195, 196],
     tower.FASCIA: [70, 71, 72, 73, 74, 75],
@@ -34,6 +36,16 @@ RAMPS = {
     tower.GILT: [55, 56, 64, 65, 195, 196],
     tower.GABLE: [34, 35, 36, 37, 38, 39],
 }
+
+
+def indexed(material, light, mask, ramps=RAMPS):
+    out = index_material(material, light, mask, ramps)
+    # Material ids >= 16 are direct TTD palette indices (photo-derived Mao
+    # portrait, bevelled gold frame); bypass lighting/shading remaps.
+    direct = mask & (material >= 16)
+    if direct.any():
+        out[direct] = material[direct]
+    return out
 
 
 def render(model, view, *, lighting=DEFAULT_SCENE):

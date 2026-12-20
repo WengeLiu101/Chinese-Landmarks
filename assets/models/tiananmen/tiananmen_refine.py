@@ -138,23 +138,75 @@ def _text_bitmap(text, w, h, size):
     return (np.asarray(img) > 127)[:, ::-1]
 
 
+def _portrait_frame(h, w, t):
+    """Bevelled gold frame using direct TTD palette indices 60..67."""
+    if t == 1:
+        tl, br = [65], [61]
+    elif t == 2:
+        tl, br = [62, 66], [60, 61]
+    else:
+        tl = [62, 66] + [65] * (t - 2)
+        br = [60, 63] + [61] * (t - 2)
+    frame = np.zeros((h, w), np.uint8)
+    for k in range(t):
+        a, b = tl[min(k, len(tl) - 1)], br[min(k, len(br) - 1)]
+        frame[k, k:w - k] = a
+        frame[k:h - k, k] = a
+        frame[h - 1 - k, k:w - k] = b
+        frame[k:h - k, w - 1 - k] = b
+    return frame
+
+
+def _resample_portrait_index(src, h, w):
+    """Resample the 50x65 palette-index portrait to the required voxel grid.
+
+    The interior is resized in RGB then re-quantised to the TTD DOS palette;
+    the frame is redrawn at the same ~6% thickness as the source. Material
+    ids >= 16 are written verbatim as palette indices by renderer.indexed.
+    """
+    import json
+    from pathlib import Path
+    from PIL import Image
+    palette_path = (Path(__file__).resolve().parents[2]
+                    / 'chinese-landmarks' / 'ttd_dos_palette.json')
+    pal = np.array(json.loads(palette_path.read_text(encoding='utf-8')), dtype=np.uint8)
+    sh, sw = src.shape
+    src_border = max(1, int(round(min(sh, sw) * 0.06)))
+    interior = pal[src[src_border:sh - src_border, src_border:sw - src_border]]
+    t = max(1, int(round(min(h, w) * 0.06)))
+    inner_w, inner_h = w - 2 * t, h - 2 * t
+    rgb = np.asarray(Image.fromarray(interior).resize((inner_w, inner_h), Image.LANCZOS),
+                     dtype=np.float32)
+    ids = np.arange(18, min(215, len(pal)), dtype=np.uint8)
+    ids = ids[~((ids >= 80) & (ids <= 87)) & ~((ids >= 198) & (ids <= 205))]
+    palette_rgb = pal[ids].astype(np.float32)
+    dist = ((rgb[:, :, None, :] - palette_rgb[None, None, :, :]) ** 2).sum(axis=3)
+    quant = ids[np.argmin(dist, axis=2)]
+    out = _portrait_frame(h, w, t)
+    out[t:h - t, t:w - t] = quant
+    return out
+
+
 def _portrait_materials(h, w, border=None):
-    """Mao portrait: 4x uses the photo-derived palette map when dimensions match.
+    """Mao portrait from the photo-derived TTD-palette map.
 
     mao_portrait_idx.png is 50x65: 44x59 (interior) quantised from the
     reference photo to the TTD palette, surrounded by a 3px bevelled gold
     frame using direct palette indices 60..67 (real frame border ratio
-    0.3m/5m ~ 6%, 3/50 = 6%). Material ids >= 16 are written verbatim as
-    palette indices by renderer.indexed. The 1x renderer never calls this
-    function, so 1x output stays byte-identical.
+    0.3m/5m ~ 6%, 3/50 = 6%). It is used verbatim when (h, w) matches and
+    resampled (40x52 at density 4, 10x13 at 1x) otherwise.
     """
     from pathlib import Path
     from PIL import Image
     preset = Path(__file__).resolve().parent / 'mao_portrait_idx.png'
     if preset.exists():
         arr = np.array(Image.open(preset))
-        if arr.shape == (h, w):
-            return arr.astype(np.uint8)
+        if arr.ndim == 2:
+            arr = arr.astype(np.uint8)
+            if arr.shape == (h, w):
+                return arr
+            if h > 2 and w > 2:
+                return _resample_portrait_index(arr, h, w)
     return _portrait_procedural(h, w, border)
 
 

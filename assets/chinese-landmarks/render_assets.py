@@ -546,7 +546,7 @@ def comparison_board(output):
         'water-cube': '水立方', 'xian-bell-tower': '西安钟楼', 'canton-tower': '广州塔',
         'xinghai-square': '星海广场', 'yellow-crane-tower': '黄鹤楼',
         'gate-to-the-east': '东方之门', 'china-art-museum': '中华艺术宫',
-        'zhencheng-lou': '振成楼', 'harbin-saint-sophia': '哈尔滨圣索菲亚教堂',
+        'zhencheng-lou': '振成楼', 'harbin-saint-sophia': '索菲亚教堂',
         'beijing-national-stadium': '鸟巢',
     }
     items = []

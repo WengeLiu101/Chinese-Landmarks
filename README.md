@@ -6,7 +6,7 @@
 
 - 原 9 座：东方明珠（上游已重写为 3×3）、天安门、天坛、水立方、西安钟楼、广州塔、
   星海广场、黄鹤楼、东方之门；
-- v0.1.2 新增 4 座：中华艺术宫（5×5）、振成楼（4×4）、哈尔滨圣索菲亚教堂（3×3）、
+- v0.1.2 新增 4 座：中华艺术宫（5×5）、振成楼（4×4）、索菲亚教堂（3×3）、
   鸟巢/国家体育场（6×5）。
 
 ## 本分支内容
@@ -48,9 +48,9 @@
 
 ```ini
 ; 物件版
-4F50524C|DDF4DF04F7CD2270D465DEF5A2D61606|oriental-pearl-32bpp.grf =
+4F50524C|CF4D88C5533B4CD98D96D6ADD0BABB32|oriental-pearl-32bpp.grf =
 ; 工业版
-4F505249|F56D3C07F24C3B97D3471A60F558C1DC|oriental-pearl-industry-32bpp.grf =
+4F505249|B134A309F2812F9F3B9BECF08CED3C60|oriental-pearl-industry-32bpp.grf =
 ```
 
 本分支构建的完整产物（大小 / MD5 / SHA-256 见下节“构建产物”）。
@@ -88,8 +88,8 @@ python -B assets/chinese-landmarks/render_assets.py --output build/final4x --com
 
 | 文件 | 用途 | GRFID | 大小 | SHA-256 | data-section MD5 |
 |---|---|---|---|---|---|
-| `dist-4x/oriental-pearl-32bpp.grf` | 物件版（13 地标 + 5 广场物件，无工业功能） | `OPRL` | 26,523,791 B | `1adc7f9856081460261f4f3bc2509fda62c9b5c509a2ae8e9d845cdd15eef7e7` | `DDF4DF04F7CD2270D465DEF5A2D61606` |
-| `dist-4x/oriental-pearl-industry-32bpp.grf` | 城镇工业 + 供需版（13 工业 + 205 工业 tile） | `OPRI` | 32,287,991 B | `d819c67694a8f303affa41675cf0dc78a5e28a960de2e605056208a34b46fa1a` | `F56D3C07F24C3B97D3471A60F558C1DC` |
+| `dist-4x/oriental-pearl-32bpp.grf` | 物件版（13 地标 + 5 广场物件，无工业功能） | `OPRL` | 26,511,894 B | `d66aefe732070d010ab4e15f3f2ce72e2d4f10be6daf20409953eac2ed4eee2b` | `CF4D88C5533B4CD98D96D6ADD0BABB32` |
+| `dist-4x/oriental-pearl-industry-32bpp.grf` | 城镇工业 + 供需版（13 工业 + 205 工业 tile） | `OPRI` | 32,273,326 B | `1b84b390963f5e6b56fbd8987ea5af6332e695d2a0b8a300c9ca1ce0c0197252` | `B134A309F2812F9F3B9BECF08CED3C60` |
 
 - 两个 GRF 版本均为 `0.1.2`（GRF version field `258 = 0x0102`），`min_compatible_version = 14`。
 - 精灵：1x 8bpp 1803 PNG + 4x 32bpp RGBA 1734 PNG（13 地标 + 广场；4x 含 1734 张
@@ -127,7 +127,7 @@ python -B assets/chinese-landmarks/render_assets.py --output build/final4x --com
 | 东方之门 | 4×3 | 4 | `gate_model.py` | 去人 |
 | 中华艺术宫 | 5×5 | 4 | `china-art-museum/model.py` | 去人 |
 | 振成楼 | 4×4 | 4 | `zhencheng-lou/model.py` | 去人 |
-| 哈尔滨圣索菲亚教堂 | 3×3 | 4 | `harbin-saint-sophia/sophia_model.py` | 去人 |
+| 索菲亚教堂 | 3×3 | 4 | `harbin-saint-sophia/sophia_model.py` | 去人 |
 | 鸟巢/国家体育场 | 6×5 | 4 | `beijing-national-stadium/stadium_model.py` | 去人 |
 
 ## 城镇工业版与供需系统
@@ -153,7 +153,7 @@ INDUSTRYTYPE_TEMPERATE_FACTORY`），每座工业有匹配自身占地尺寸的�
 | 东方之门 | 旅客 4、邮件 1、贵重品 1 | 旅客、邮件、商品、贵重品 |
 | 中华艺术宫 | 旅客 5、邮件 2、商品 1 | 旅客、邮件、商品、贵重品 |
 | 振成楼 | 旅客 4、邮件 1、商品 1 | 旅客、邮件、商品 |
-| 哈尔滨圣索菲亚教堂 | 旅客 4、邮件 1、贵重品 1 | 旅客、邮件、贵重品 |
+| 索菲亚教堂 | 旅客 4、邮件 1、贵重品 1 | 旅客、邮件、贵重品 |
 | 鸟巢/国家体育场 | 旅客 6、邮件 2、商品 1 | 旅客、邮件、商品、贵重品 |
 
 基础产出由 `produce_256_ticks` 回调固定输出，**不依赖玩家输入，也不受 production level
@@ -179,7 +179,7 @@ INDUSTRYTYPE_TEMPERATE_FACTORY`），每座工业有匹配自身占地尺寸的�
 | 东方之门 | PASS→MAIL 0.25 + VALU 0.25；MAIL→PASS 0.25；GOOD→PASS 0.25 + VALU 0.25；VALU→PASS 0.5 |
 | 中华艺术宫 | PASS→MAIL 0.25 + GOOD 0.25；MAIL→PASS 0.25；GOOD→PASS 0.5；VALU→PASS 0.25 + GOOD 0.25 |
 | 振成楼 | PASS→MAIL 0.25 + GOOD 0.25；MAIL→PASS 0.25；GOOD→PASS 0.5 |
-| 哈尔滨圣索菲亚教堂 | PASS→MAIL 0.25 + VALU 0.25；MAIL→PASS 0.25；VALU→PASS 0.5 |
+| 索菲亚教堂 | PASS→MAIL 0.25 + VALU 0.25；MAIL→PASS 0.25；VALU→PASS 0.5 |
 | 鸟巢/国家体育场 | PASS→MAIL 0.25 + GOOD 0.25；MAIL→PASS 0.25；GOOD→PASS 0.5；VALU→PASS 0.25 + GOOD 0.25 |
 
 货物翻译表只用原版标准标签 `PASS, MAIL, GOOD, VALU`；工业 tile 带 `INDTILE_FLAG_ACCEPT_ALL`。
