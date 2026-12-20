@@ -1,124 +1,110 @@
-中国地标 0.1.0 — Source build
+中国地标 0.1.2 — Source build (4x 32bpp extrazoom fork, 13 landmarks, dual NewGRFs)
 
 Requirements
 Python 3.12 or newer. Install the dependencies in requirements.txt:
 
     python -m pip install -r requirements.txt
 
-The nmlc executable (NML 0.7.5) must be on PATH. Python dependencies are
-NumPy >=2,<3 and Pillow >=10.2,<13; no compiler or runtime is bundled here.
+Dependencies: NumPy >=2,<3; Pillow >=10.2,<13; scipy >=1.11 (4x refiners);
+nmlc from NML 0.7.5 must be on PATH.
 
-Build
+Standard 1x source build
 Run from the extracted source root:
 
     python -B assets/chinese-landmarks/render_assets.py --no-comparison --compile
 
-Result: build/current/grf/oriental-pearl.grf
-The build renders the saved models and plaza types, writes the
-indexed sprites and merged NML, checks palette/sprite reconstruction, and
-compiles the GRF. It does not install or publish the result.
+--compile now produces both variants from the same rendered package:
+  build/current/grf/oriental-pearl.grf           (object-only, GRFID OPRL)
+  build/current/grf/oriental-pearl-industry.grf  (town industries, GRFID OPRI)
+The object-only variant is the upstream-style decorative NewGRF.  The industry
+variant adds all 13 landmarks as town industries with fixed baseline output,
+OR delivery bonuses and hidden stock quantities in the industry window.
+The two variants define the same object IDs; load only one of them at a time.
 
---no-comparison skips the labelled comparison board; this build needs no
-font files. Omitting it also creates comparison boards and requires the
-Windows font C:/Windows/Fonts/msyh.ttc. The separate Water Cube preview
-entry point also uses that font. Font files are not included.
-Do not add --verify-existing to this source build: its optional baseline
-inputs are not part of the source distribution.
-
-Model editing
-assets/models/<name>/model.npz contains editable uint8 material arrays,
-indexed as [x, y, z], with 0 meaning empty. The model container determines
-the footprint. The normal build reads these arrays; it does not regenerate
-them from the geometric construction functions.
-
-The following functions construct the six procedural models:
-
-  folder                module                 function
-  water-cube            water_cube_model       make_building
-  xian-bell-tower        xian_bell_tower_model   make_building
-  canton-tower          canton_tower_model     make_model
-  xinghai-square        xinghai_model          make_model_array
-  yellow-crane-tower    tower_model            make_model
-  gate-to-the-east      gate_model             make_model
-
-To regenerate one of them after editing its geometry, run this Python
-code from the source root (change the three named values using the table):
-
-    from pathlib import Path
-    import importlib
-    import sys
-    import numpy as np
-
-    folder = 'water-cube'
-    module_name = 'water_cube_model'
-    function_name = 'make_building'
-    source = Path('assets/models') / folder
-    sys.path.insert(0, str(Path('assets/chinese-landmarks').resolve()))
-    sys.path.insert(0, str(source.resolve()))
-    module = importlib.import_module(module_name)
-    model = getattr(module, function_name)()
-    np.savez_compressed(source / 'model.npz', model=model)
-
-Run the normal build again to render the updated saved model.
-
-The oriental-pearl, tiananmen and temple-of-heaven models are edited
-directly as arrays. Preserve every named array when saving; Oriental Pearl
-uses both 'model' and 'core'. For example, load/copy/edit/save with:
-
-    from pathlib import Path
-    import numpy as np
-
-    path = Path('assets/models/oriental-pearl/model.npz')
-    with np.load(path) as saved:
-        arrays = {key: saved[key].copy() for key in saved.files}
-    # Edit arrays['model']; update arrays['core'] where needed for normals.
-    np.savez_compressed(path, **arrays)
-
-Their geometry.json files describe the authoring coordinates used for
-surface normals. Keep these aligned with geometry changes; their size and
-layout fields are not the current model container or game footprint.
-renderer.py supplies material ramps and surface processing for each model.
-
-Shared geometry and rendering
-New models must include a procedural geometry generator, its function
-entry point and a command to save model.npz. Edit the generator first and
-verify that it reproduces every saved array before delivery. Integrate
-rendering and slicing through the shared modules below. The three legacy
-array-based models retain their existing authoring method.
-
-assets/chinese-landmarks/export_plaza.py: people, furniture and plaza types.
-assets/chinese-landmarks/plaza_material.py: common paving and DOS palette.
-assets/chinese-landmarks/render_core.py: projection, lighting and shadows.
-assets/chinese-landmarks/sprite_pipeline.py: tile slicing and compilation.
-assets/chinese-landmarks/render_assets.py: whole-package build entry point.
-assets/package/: NML object definitions, IDs and language strings.
-
-Version source: assets/package/grf.nml. GRFID: OPRL.
-The GRF version field stores an integer. The project encodes versions as
-(major << 16) | (minor << 8) | patch.
-This value is compiled into the GRF itself. The minimum compatible value
-remains 14 to preserve compatibility with the same object IDs in v14;
-versions 13 and earlier use incompatible IDs.
-See LICENSE for the GPL v2 terms.
-
-4x 32bpp extrazoom fork build
------------------------------
-Dependencies added by this fork: scipy>=1.11 (used by 4x model refiners).
-
-Full 4x 32bpp package:
+4x 32bpp extrazoom build
+Full package (13 landmarks + plaza, 1x 8bpp + 4x 32bpp alternative_sprites):
 
     python -B assets/chinese-landmarks/render_assets.py --no-comparison --compile --extra-zoom --density 4
 
-This writes build/current/grf/oriental-pearl.grf with:
-  - 1x 8bpp spritesets (unchanged from the original 1x models)
-  - 1050 alternative_sprites at ZOOM_LEVEL_IN_4X / BIT_DEPTH_32BPP
+Outputs:
+  build/current/grf/oriental-pearl.grf
+  build/current/grf/oriental-pearl-industry.grf
+  build/current/grf/oriental-pearl.md5
+  build/current/grf/oriental-pearl-industry.md5
 
-Per-asset densities:
-  oriental-pearl: 5, tiananmen: 5, temple-of-heaven: 6, procedural models: 4.
+Per-asset voxel density is set in render_assets.CURRENT:
+  oriental-pearl 4, tiananmen 4, temple-of-heaven 6, all other landmarks 4.
+1x rendering always uses the saved 1x model.npz files.  4x regenerates the
+procedural models at the active density (OPRL_DENSITY environment variable) or
+runs the analytic refiners for temple-of-heaven / tiananmen.  Extra zoom
+supersamples 2x before alpha-weighted downsampling when asset.supersample is
+True; large/high-height assets (pearl, tiananmen, canton-tower, gate-to-east,
+china-art-museum, harbin-saint-sophia, beijing-national-stadium) set
+supersample=False to limit 16 GB machine memory/build time while still emitting
+4x 32bpp RGBA alternative_sprites.
+
 Incremental rebuild on a 16 GB machine (one asset per process):
 
-    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only pearl --extra-zoom --compile --no-comparison --density 5
-    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only temple --extra-zoom --compile --no-comparison --density 5
-    python -B assets/chinese-landmarks/render_assets.py --output build/final32 --only tiananmen --extra-zoom --compile --no-comparison --density 5
+    python -B assets/chinese-landmarks/render_assets.py --output build/final4x --only oriental-pearl --extra-zoom --no-comparison --density 4
 
-Release GRF copies live in dist-4x/.  See README.md for details.
+Allowed --only names:
+  pearl, tiananmen, temple, water-cube, xian-bell-tower, canton-tower,
+  xinghai-square, yellow-crane-tower, gate-to-the-east, china-art-museum,
+  zhencheng-lou, harbin-saint-sophia, beijing-national-stadium, plaza
+
+After all assets are rendered, rebuild both root NML files and compile both
+GRFs without re-rendering:
+
+    python -B assets/chinese-landmarks/render_assets.py --output build/final4x --compile-only --no-comparison --density 4 --compile
+
+Do not pass --verify-existing to this source distribution: its optional
+baseline reference inputs are not included.  Omitting --no-comparison attempts
+to write comparison boards and needs the Windows font C:/Windows/Fonts/msyh.ttc.
+
+Model editing
+assets/models/<name>/model.npz contains editable uint8 material arrays,
+indexed as [x, y, z], with 0 meaning empty.  The saved 1x models in this fork
+have the upstream ground people removed (plaza props remain separate objects).
+The 1x build reads these arrays directly.
+
+Procedural model generators read OPRL_DENSITY at import time (default 1) and
+build the same physical shape on a DENSITY-times finer grid.  Set
+OPRL_DENSITY=1 when regenerating a 1x model.npz manually; run the module or call
+its entry point from Python with OPRL_DENSITY=1.
+
+  folder                      module                   function
+  oriental-pearl              pearl_model              generate_model
+  tiananmen                   tiananmen_tower          generate_model (also reads site.npz)
+  water-cube                  water_cube_model         make_building
+  xian-bell-tower             xian_bell_tower_model    make_building
+  canton-tower                canton_tower_model       make_model
+  xinghai-square              xinghai_model            make_model_array
+  yellow-crane-tower          tower_model              make_model
+  gate-to-the-east            gate_model               make_model
+  china-art-museum            model                    generate_model
+  zhencheng-lou               model                    generate_model
+  harbin-saint-sophia         sophia_model             generate_model
+  beijing-national-stadium    stadium_model            generate_model
+
+Temple of Heaven keeps its saved 1x array plus geometry.json; the 4x build runs
+temple_refine.py (analytic rotational reconstruction).  Tiananmen's saved 1x
+model.npz already contains the fork's facade/portrait/stand refinements; the
+4x build runs tiananmen_refine.py again on the density-scaled grid.
+
+The saved 1x model.npz is what the normal 1x build renders; update it after
+regenerating a model, and keep geometry.json aligned if editing Temple of
+Heaven's authoring coordinates.
+
+Shared geometry and rendering
+assets/chinese-landmarks/plaza_material.py: palette, paving, ZOOM/DENSITY/px.
+assets/chinese-landmarks/export_plaza.py: plaza props (with density support).
+assets/chinese-landmarks/render_core.py: projection, lighting, shadows, density.
+assets/chinese-landmarks/sprite_pipeline.py: slicing, 32bpp 4x RGBA, NML, compile.
+assets/chinese-landmarks/render_assets.py: whole-package dual-GRF build entry.
+assets/package/: NML object definitions, industries.nml, language strings.
+
+Version source: assets/package/grf.nml (object variant, GRFID OPRL) and
+assets/package/grf-industry.nml (industry variant, GRFID OPRI).  Both encode
+version 0.1.2 as (0 << 16) | (1 << 8) | 2; min_compatible_version remains 14.
+
+See LICENSE for GNU GPL v2 terms.

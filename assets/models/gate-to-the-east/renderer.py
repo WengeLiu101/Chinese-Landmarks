@@ -3,8 +3,8 @@ from pathlib import Path
 import sys
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from render_core import DEFAULT_SCENE, trace_model, shade, indexed, stone_ground, finish
 from plaza_material import SCALE, px
+from render_core import DEFAULT_SCENE, trace_model, shade, indexed, stone_ground, finish
 from export_plaza import RAMPS as PROP_RAMPS
 from gate_model import (CENTER, YAW, ROOF, ARCH_HEIGHT, HALF_DEPTH, BODY_ENLARGEMENT, GLASS, SPANDREL, METAL,
                         PODIUM, ENTRY, PROP_OFFSET, envelope, opening)
@@ -43,7 +43,7 @@ def rotate_normals(n,view):
 
 def render(model,view,*,lighting=DEFAULT_SCENE):
     nx = model.shape[view%2]
-    origin = (round(nx * SCALE) + px(16), px(180))
+    origin = (round(nx*SCALE)+px(16), px(180))
     frame = trace_model(model,view,px(256,308),origin)
     x,y = original_xy(frame.point[:,:,0],frame.point[:,:,1],view)
     wx,wy = x-CENTER[0],y-CENTER[1]

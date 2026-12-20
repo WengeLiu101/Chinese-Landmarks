@@ -325,11 +325,11 @@ def purchase_pixels(composed, scale):
     return np.array(im.resize((round(im.width * scale), round(im.height * scale)), Image.Resampling.NEAREST))
 
 
-def compile_grf(directory):
+def compile_grf(directory, stem='oriental-pearl'):
     run = subprocess.run(
-        ['nmlc', '--no-cache', '--palette=DEFAULT', '--grf=oriental-pearl.grf',
-         '--nfo=oriental-pearl.nfo', '--md5=oriental-pearl.md5', 'oriental-pearl.nml'],
+        ['nmlc', '--no-cache', '--palette=DEFAULT', f'--grf={stem}.grf',
+         f'--nfo={stem}.nfo', f'--md5={stem}.md5', f'{stem}.nml'],
         cwd=directory, text=True, capture_output=True)
-    (Path(directory) / 'compile.log').write_text(run.stdout + run.stderr, encoding='utf-8')
+    (Path(directory) / f'compile-{stem}.log').write_text(run.stdout + run.stderr, encoding='utf-8')
     run.check_returncode()
     return run

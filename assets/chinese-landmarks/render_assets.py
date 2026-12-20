@@ -11,7 +11,7 @@ import shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import plaza_material
-from plaza_material import save_p, validate_png
+from plaza_material import PALETTE, save_p, validate_png
 from sprite_pipeline import (RESULT_KEYS, crop, save_render, write_sprite, export_tiles,
                              purchase_pixels, compile_grf, rgba_downsample, palette_rgba,
                              add_screen_grain, add_world_grain, validate_rgba)
@@ -25,9 +25,12 @@ ASSETS = ROOT.parent
 PACKAGE_SOURCE = ASSETS / 'package'
 REFERENCE = ASSETS / 'reference'
 DEFAULT_OUTPUT = ASSETS.parent / 'build/current'
-FRAGMENTS = ('grf.nml', 'plaza.nml', 'oriental-pearl-object.nml',
-             'tiananmen.nml', 'temple-of-heaven.nml', 'water-cube.nml', 'xian-bell-tower.nml', 'canton-tower.nml',
-             'xinghai-square.nml', 'yellow-crane-tower.nml', 'gate-to-the-east.nml', 'industries.nml')
+ASSET_FRAGMENTS = ('oriental-pearl-object.nml', 'tiananmen.nml', 'temple-of-heaven.nml',
+                  'water-cube.nml', 'xian-bell-tower.nml', 'canton-tower.nml',
+                  'xinghai-square.nml', 'yellow-crane-tower.nml', 'gate-to-the-east.nml',
+                  'china-art-museum.nml', 'zhencheng-lou.nml',
+                  'harbin-saint-sophia.nml', 'beijing-national-stadium.nml')
+FRAGMENTS = ('grf.nml', 'grf-industry.nml', 'plaza.nml', *ASSET_FRAGMENTS, 'industries.nml')
 
 
 @dataclass(frozen=True)
@@ -61,12 +64,13 @@ class Asset:
 CURRENT = (
     Asset('pearl', 'models/oriental-pearl', 'model.npz',
           'oriental-pearl', '', 'tile_view', 'oriental-pearl-object.nml',
-          'world_graphics', (('low', 3, 160, 0), ('high', 160, 312, 127)), ('model', 'core'),
-          Menu(scale=.5, baseline=32, filename='purchase-view{view}.png'),
-          refiner=('pearl_refine.py', 'rebuild'), density=5, supersample=False),
+          'world_graphics', (('low', 1, 160, 0), ('high', 160, 310, 127)),
+          menu=Menu(scale=.5, baseline=32, filename='purchase-view{view}.png'),
+          generator=('pearl_model.py', 'generate_model'), density=4, supersample=False),
     Asset('tiananmen', 'models/tiananmen', 'model.npz',
           'tiananmen', 'tam_', 'tam_tiles', 'tiananmen.nml', 'tam_world',
-          menu=Menu(allow_upscale=True), refiner=('tiananmen_refine.py', 'rebuild'), density=5, supersample=True),
+          menu=Menu(allow_upscale=True), refiner=('tiananmen_refine.py', 'rebuild'),
+          density=4, supersample=False),
     Asset('temple', 'models/temple-of-heaven', 'model.npz',
           'temple-of-heaven', 'toh_', 'toh_tiles', 'temple-of-heaven.nml', 'toh_world',
           refiner=('temple_refine.py', 'rebuild'), density=6, supersample=True),
@@ -80,7 +84,7 @@ CURRENT = (
           'canton-tower', 'ct_', 'ct_tiles', 'canton-tower.nml', 'ct_world',
           (('low', 1, 160, 0), ('high', 160, 400, 127)),
           menu=Menu(scale=.38, baseline=32),
-          generator=('canton_tower_model.py', 'make_model')),
+          generator=('canton_tower_model.py', 'make_model'), supersample=False),
     Asset('xinghai-square', 'models/xinghai-square', 'model.npz',
           'xinghai-square', 'xh_', 'xh_tiles', 'xinghai-square.nml', 'xh_world',
           generator=('xinghai_model.py', 'make_model_array')),
@@ -89,7 +93,19 @@ CURRENT = (
           generator=('tower_model.py', 'make_model')),
     Asset('gate-to-the-east', 'models/gate-to-the-east', 'model.npz',
           'gate-to-the-east', 'gte_', 'gte_tiles', 'gate-to-the-east.nml', 'gte_world',
-          generator=('gate_model.py', 'make_model'), supersample=True),
+          generator=('gate_model.py', 'make_model'), supersample=False),
+    Asset('china-art-museum', 'models/china-art-museum', 'model.npz',
+          'china-art-museum', 'cam_', 'cam_tiles', 'china-art-museum.nml', 'cam_world',
+          generator=('model.py', 'generate_model'), supersample=False),
+    Asset('zhencheng-lou', 'models/zhencheng-lou', 'model.npz',
+          'zhencheng-lou', 'zcl_', 'zcl_tiles', 'zhencheng-lou.nml', 'zcl_world',
+          generator=('model.py', 'generate_model')),
+    Asset('harbin-saint-sophia', 'models/harbin-saint-sophia', 'model.npz',
+          'harbin-saint-sophia', 'sophia_', 'sophia_tiles', 'harbin-saint-sophia.nml', 'sophia_world',
+          generator=('sophia_model.py', 'generate_model'), supersample=False),
+    Asset('beijing-national-stadium', 'models/beijing-national-stadium', 'model.npz',
+          'beijing-national-stadium', 'bns_', 'bns_tiles', 'beijing-national-stadium.nml', 'bns_world',
+          generator=('stadium_model.py', 'generate_model'), supersample=False),
 )
 
 
@@ -187,12 +203,24 @@ def load_inputs(asset, density):
     return inputs
 
 
-def copy_package(output, preserve=False):
-    """把 package 源片段复制到输出目录并拼成总 NML。
+def write_package_roots(package):
+    """Write the object-only and town-industry root NML files from current fragments."""
+    def read(name):
+        return (package / name).read_text(encoding='utf-8-sig')
+    assets = '\n\n'.join(read(name) for name in ASSET_FRAGMENTS)
+    common = '\n\n'.join([read('plaza.nml'), assets])
+    (package / 'oriental-pearl.nml').write_text(
+        read('grf.nml') + '\n\n' + common, encoding='utf-8')
+    (package / 'oriental-pearl-industry.nml').write_text(
+        read('grf-industry.nml') + '\n\n' + common + '\n\n' + read('industries.nml'),
+        encoding='utf-8')
 
-    preserve=True（配合 --only）：沿用输出目录里**已生成**的片段与总 NML，
-    否则只重渲染一个资产会把其它资产的 spriteset 定义抹掉，nmlc 报
-    Unrecognized identifier（2026-11-21 实测）。
+
+def copy_package(output, preserve=False):
+    """Copy package source fragments and write both root NML files.
+
+    preserve=True (used with --only): keep fragments and sprite files already
+    generated in the output package, then rebuild both root NML files.
     """
     package = output / 'grf'
     package.mkdir(parents=True, exist_ok=True)
@@ -203,11 +231,8 @@ def copy_package(output, preserve=False):
         shutil.copy2(PACKAGE_SOURCE / name, dst)
     shutil.copytree(PACKAGE_SOURCE / 'lang', package / 'lang', dirs_exist_ok=True)
     shutil.copy2(PACKAGE_SOURCE / 'LICENSE', package / 'LICENSE')
-    if not (preserve and (package / 'oriental-pearl.nml').exists()):
-        combined = '\n\n'.join((package / name).read_text(encoding='utf-8-sig') for name in FRAGMENTS)
-        (package / 'oriental-pearl.nml').write_text(combined, encoding='utf-8')
+    write_package_roots(package)
     return package
-
 
 def menu_graphics(asset, composed, view, package, zoom=1):
     """购买菜单图标。
@@ -390,10 +415,6 @@ def render_asset(asset, output, package, verify, lighting=DEFAULT_SCENE, extra_z
     original = fragment_path.read_text(encoding='utf-8-sig')
     marker = f'switch (FEAT_OBJECTS, SELF, {asset.footer}, view)'
     updated = '\n'.join(lines) + '\n' + original[original.index(marker):]
-    combined_path = package / 'oriental-pearl.nml'
-    combined = combined_path.read_text(encoding='utf-8-sig')
-    assert combined.count(original) == 1, asset.fragment
-    combined_path.write_text(combined.replace(original, updated), encoding='utf-8')
     fragment_path.write_text(updated, encoding='utf-8')
     (output / asset.name / 'sprite_offsets.json').write_text(json.dumps(records, indent=2), encoding='utf-8')
     return dict(name=asset.name, model=str(model_path), model_sha256=sha(model_path), views=views,
@@ -471,10 +492,6 @@ def render_plaza(output, package, verify, lighting=DEFAULT_SCENE, extra_zoom=Fal
             declaration += '\n' + '\n'.join(extra_by_name[name])
         updated, count = re.subn(r'spriteset\(' + name + r',.*?\n\}', lambda _: declaration, updated, count=1, flags=re.S)
         assert count == 1, name
-    combined_path = package / 'oriental-pearl.nml'
-    combined = combined_path.read_text(encoding='utf-8-sig')
-    assert combined.count(original) == 1
-    combined_path.write_text(combined.replace(original, updated), encoding='utf-8')
     fragment.write_text(updated, encoding='utf-8')
     (destination / 'sprite_offsets.json').write_text(json.dumps(records, indent=2), encoding='utf-8')
     print(f'plaza: 17 views rendered through the shared core'
@@ -482,27 +499,84 @@ def render_plaza(output, package, verify, lighting=DEFAULT_SCENE, extra_zoom=Fal
     return dict(name='plaza', views=17, existing_arrays_checked=checked)
 
 
-def comparison_board(output):
-    board = Image.new('RGB', (2480, 490), '#202a33')
+def load_renderer(source):
+    spec = importlib.util.spec_from_file_location('current_' + source.name, source / 'renderer.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def landmark_titles():
+    language = (PACKAGE_SOURCE / 'lang/simplified_chinese.lng').read_text(encoding='utf-8-sig')
+    labels = dict(re.findall(r'^(STR_\w+)\s*:(.*)$', language, re.M))
+    titles = {}
+    for asset in CURRENT:
+        definition = (PACKAGE_SOURCE / asset.fragment).read_text(encoding='utf-8-sig')
+        key = definition.split('name: string(', 1)[1].split(')', 1)[0]
+        titles[asset.folder] = labels[key].strip()
+    return titles
+
+
+def native_board(items):
+    font = ImageFont.truetype('C:/Windows/Fonts/msyh.ttc', 15)
+    widths = [max(im.width, round(font.getlength(title))) + 20 for im, _, title in items]
+    baseline = 12 + max(anchor for _, anchor, _ in items)
+    bottom = baseline + max(im.height - anchor for im, anchor, _ in items)
+    board = Image.new('RGB', (sum(widths), bottom + 38), '#22313b')
     draw = ImageDraw.Draw(board)
-    font = ImageFont.truetype('C:/Windows/Fonts/msyh.ttc', 16)
-    draw.text((18, 15), '公共渲染管线 · 原生 1×', font=font, fill='#eff1ed')
-    for name, x, title in [('pearl', 20, '东方明珠'), ('tiananmen', 190, '天安门'), ('temple', 620, '天坛'), ('water-cube', 775, '水立方'), ('xian-bell-tower', 1055, '西安钟楼'), ('canton-tower', 1270, '广州塔'), ('xinghai-square', 1495, '星海广场'), ('yellow-crane-tower', 1835, '黄鹤楼'), ('gate-to-the-east', 2050, '东方之门')]:
-        im = Image.open(output / name / 'view0-1x-8bpp.png').convert('RGBA')
-        im = im.crop(im.getbbox())
-        board.paste(im, (x, 410 - im.height), im)
-        draw.text((x, 429), title, font=font, fill='#b5c7cd')
-    for i, kind in enumerate(('walkers', 'meeting', 'bench', 'tree')):
-        im = Image.open(output / 'plaza' / f'{kind}-v0.png').convert('RGBA')
-        im = im.crop(im.getbbox())
-        board.paste(im, (2300 + (i % 2) * 80, 312 + (i // 2) * 66), im)
-    draw.text((18, 463), '中国地标 · 九座地标与五种广场 · 原生精灵离线预览', font=font, fill='#b5c7cd')
+    draw.line((6, baseline, board.width - 6, baseline), fill='#40525c')
+    left = 0
+    for (im, anchor, title), width in zip(items, widths):
+        board.paste(im, (left + (width - im.width) // 2, baseline - anchor), im)
+        draw.text((left + width // 2, bottom + 8), title, font=font, fill='#edf1ed', anchor='mt')
+        left += width
+    return board
+
+
+def native_picture(pixels, origin, tiles):
+    image = Image.fromarray(np.dstack((PALETTE[pixels], (pixels != 0).astype(np.uint8) * 255)))
+    box = image.getbbox()
+    baseline = int(origin[1] + 8 * sum(tiles)) - box[1]
+    return image.crop(box), baseline
+
+
+def comparison_board(output):
+    titles = {
+        'pearl': '东方明珠', 'tiananmen': '天安门', 'temple': '天坛',
+        'water-cube': '水立方', 'xian-bell-tower': '西安钟楼', 'canton-tower': '广州塔',
+        'xinghai-square': '星海广场', 'yellow-crane-tower': '黄鹤楼',
+        'gate-to-the-east': '东方之门', 'china-art-museum': '中华艺术宫',
+        'zhencheng-lou': '振成楼', 'harbin-saint-sophia': '哈尔滨圣索菲亚教堂',
+        'beijing-national-stadium': '鸟巢',
+    }
+    items = []
+    for asset in CURRENT:
+        with Image.open(output / asset.name / 'view0-1x-8bpp.png') as im:
+            im = im.convert('RGBA')
+            items.append((im.crop(im.getbbox()), titles.get(asset.name, asset.name)))
+    for kind, title in (('walkers', '散步人群'), ('meeting', '结伴人群'),
+                        ('bench', '长椅'), ('tree', '树池')):
+        with Image.open(output / 'plaza' / f'{kind}-v0.png') as im:
+            im = im.convert('RGBA')
+            items.append((im.crop(im.getbbox()), title))
+    font = ImageFont.truetype('C:/Windows/Fonts/msyh.ttc', 15)
+    widths = [max(im.width, round(font.getlength(title))) + 20 for im, title in items]
+    width = sum(widths)
+    baseline = 12 + max(im.height for im, _ in items)
+    bottom = baseline + 40
+    board = Image.new('RGB', (width, bottom), '#202a33')
+    draw = ImageDraw.Draw(board)
+    draw.text((10, 4), '公共渲染管线 · 原生 1×', font=font, fill='#eff1ed')
+    left = 0
+    for (im, title), w in zip(items, widths):
+        board.paste(im, (left + (w - im.width) // 2, baseline - im.height), im)
+        draw.text((left + w // 2, bottom - 22), title, font=font, fill='#b5c7cd', anchor='mt')
+        left += w
     board.save(output / 'comparison-1x.png')
     board.resize((board.width * 2, board.height * 2), Image.Resampling.NEAREST).save(output / 'comparison-2x-nearest.png')
 
-
 def build(output, verify=False, compile_package=False, *, lighting=DEFAULT_SCENE, comparison=True,
-          extra_zoom=False, density=1, only=None):
+          extra_zoom=False, density=1, only=None, compile_only=False):
     output = Path(output).resolve()
     # CLI output must stay separate from source assets, drafts and release records.
     for protected in (ASSETS, ASSETS.parent / 'drafts', ASSETS.parent / 'releases', ASSETS.parent / 'archive'):
@@ -510,18 +584,22 @@ def build(output, verify=False, compile_package=False, *, lighting=DEFAULT_SCENE
     output.mkdir(parents=True, exist_ok=True)
     source_hashes = {p: sha(p) for folder in (ROOT, PACKAGE_SOURCE, REFERENCE, *(ASSETS / a.source for a in CURRENT))
                      for p in folder.rglob('*') if p.is_file() and '__pycache__' not in p.parts}
-    package = copy_package(output, preserve=bool(only))
+    package = copy_package(output, preserve=bool(only) or compile_only)
     # --only：只重渲染指定资产，其余沿用输出目录里已有的精灵（内存吃紧时
     # 一个资产一个进程跑，避免 16GB 机器在大模型上 commit 耗尽）。
-    todo = [a for a in CURRENT if not only or a.name in only]
-    if no := bool(only):
-        print('only: ' + ', '.join(only), flush=True)
-    reports = [render_asset(asset, output, package, verify, lighting, extra_zoom, density)
-               for asset in todo]
-    if not only or 'plaza' in only:
-        reports.append(render_plaza(output, package, verify, lighting, extra_zoom, density))
-    if comparison:
-        comparison_board(output)
+    if compile_only:
+        print('compile-only: reuse existing sprites/fragments in output', flush=True)
+        reports = []
+    else:
+        todo = [a for a in CURRENT if not only or a.name in only]
+        if only:
+            print('only: ' + ', '.join(only), flush=True)
+        reports = [render_asset(asset, output, package, verify, lighting, extra_zoom, density)
+                   for asset in todo]
+        if not only or 'plaza' in only:
+            reports.append(render_plaza(output, package, verify, lighting, extra_zoom, density))
+        if comparison:
+            comparison_board(output)
     pngs = list((package / 'sprites').rglob('*.png'))
     if verify:
         expected = json.loads((REFERENCE / 'package-pixels.json').read_text())
@@ -536,11 +614,20 @@ def build(output, verify=False, compile_package=False, *, lighting=DEFAULT_SCENE
         if verify and not is_4x:
             pixels = hashlib.sha256(np.array(Image.open(path)).tobytes()).hexdigest()
             assert pixels == expected[rel], path
+    write_package_roots(package)
     compilation = None
     if compile_package:
-        run = compile_grf(package)
-        compilation = dict(exit_code=run.returncode, sha256=sha(package / 'oriental-pearl.grf'))
-        print(run.stdout + run.stderr, flush=True)
+        compilation = {}
+        for variant, stem in (('object', 'oriental-pearl'),
+                              ('industry', 'oriental-pearl-industry')):
+            run = compile_grf(package, stem)
+            grf_path = package / f'{stem}.grf'
+            md5_path = package / f'{stem}.md5'
+            compilation[variant] = dict(
+                exit_code=run.returncode, grf=str(grf_path),
+                sha256=sha(grf_path), md5=md5_path.read_text().strip(),
+                log=f'compile-{stem}.log', output=(run.stdout + run.stderr).strip())
+            print(run.stdout + run.stderr, flush=True)
     for path, digest in source_hashes.items():
         assert sha(path) == digest, path
     report = dict(**package_metadata(), renderer='render_core.py',
@@ -567,8 +654,11 @@ if __name__ == '__main__':
                         help='Voxel density of the models (1 = 40 voxels/tile, 4 = 160)')
     parser.add_argument('--only', default=None,
                         help='Comma separated asset names to (re)render into an existing output')
+    parser.add_argument('--compile-only', action='store_true',
+                        help='Reuse existing rendered sprites/fragments and compile the package')
     args = parser.parse_args()
     only = [x for x in args.only.split(',') if x] if args.only else None
     build(args.output, args.verify_existing, args.compile_package, comparison=args.comparison,
-          extra_zoom=args.extra_zoom, density=args.density, only=only)
+          extra_zoom=args.extra_zoom, density=args.density, only=only,
+          compile_only=args.compile_only)
 

@@ -4,7 +4,7 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_core import trace_model, shade, indexed, stone_ground, finish, DEFAULT_SCENE, Sampling
-from plaza_material import px
+from plaza_material import px as zoom_px
 from export_plaza import RAMPS as PROP_RAMPS
 from tower_model import (ART_SCALE, PLINTH, ROOFS, GROUND, STONE, RED, DARK,
                          TILE, RIDGE, PAINT, GOLD, WOOD, PLAQUE, LANTERN, PLAQUE_TEXT,
@@ -21,7 +21,7 @@ RAMPS = {GROUND:[7,8,9,10,11,12], STONE:[7,8,9,10,11,12,13],
 
 
 def render(model,view,*,lighting=DEFAULT_SCENE,art_scale=ART_SCALE,
-           canvas=px(224,208),origin=px(112,80)):
+           canvas=zoom_px(224,208),origin=zoom_px(112,80)):
     frame = trace_model(model,view,canvas,origin,Sampling(building_step=.125))
     # Roof forms are fourfold symmetric; derivatives are in rotated world space.
     px,py,pz = frame.point.transpose(2,0,1)

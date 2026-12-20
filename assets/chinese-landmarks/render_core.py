@@ -19,7 +19,6 @@ class Lighting:
 
 # Model-specific lighting preserves the existing pixels. New models use STANDARD.
 STANDARD = Lighting(.33, .67, .25)
-PEARL_EXISTING = Lighting(.28, .72, .22)
 PALE_STONE_EXISTING = Lighting(.50, .50, .70)
 
 
@@ -27,7 +26,6 @@ PALE_STONE_EXISTING = Lighting(.50, .50, .70)
 class SceneLighting:
     """One explicit lighting choice shared by all landmarks, props and paving."""
     standard: Lighting
-    pearl: Lighting
     pale_stone: Lighting
     ground_darkening: float
     paving_shadow: tuple
@@ -35,7 +33,7 @@ class SceneLighting:
 
 # Shared lighting configuration for the current models.
 DEFAULT_SCENE = SceneLighting(
-    STANDARD, PEARL_EXISTING, PALE_STONE_EXISTING, .30, (SHADOW, SHADOW_JOINT))
+    STANDARD, PALE_STONE_EXISTING, .30, (SHADOW, SHADOW_JOINT))
 
 
 @dataclass(frozen=True)
@@ -49,7 +47,6 @@ class Sampling:
 
 
 DEFAULT_SAMPLING = Sampling()
-PEARL_SAMPLING = Sampling(3, .05, 1.25, .75)
 PROP_SAMPLING = Sampling(self_shadow=False)
 
 
@@ -104,6 +101,23 @@ def ground_shadow(a, gx, gy, gm, sampling):
     return shadow
 
 
+def surface_shadow_scaled(a, point, normal, mask, sampling=DEFAULT_SAMPLING):
+    """External renderer surface_shadow call on a DENSITY-scaled model.
+
+    Renderer-facing coordinates (``frame.point`` etc.) are logical model units;
+    the dense model array and raw voxel indices are DENSITY times finer.
+    """
+    if DENSITY == 1:
+        return surface_shadow(a, point, normal, mask, sampling)
+    sampling = replace(sampling,
+                       building_z=sampling.building_z * DENSITY,
+                       surface_bias=sampling.surface_bias * DENSITY,
+                       surface_shadow_step=sampling.surface_shadow_step * DENSITY,
+                       ground_shadow_step=sampling.ground_shadow_step * DENSITY,
+                       building_step=sampling.building_step * DENSITY)
+    return surface_shadow(a, point * DENSITY, normal, mask, sampling)
+
+
 def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
     """Rotate geometry, sample pixel centres, retain positions and tile ownership.
 
@@ -113,7 +127,9 @@ def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
     The model may be DENSITY times finer than the native grid (40 voxels per
     tile). Internally everything runs on that finer grid; the reported
     coordinates (point / gx / gy / gi / gj / xyz) are divided back to native
-    "logical" model units so renderers keep their absolute constants.
+    "logical" model units so renderers keep their absolute constants.  The raw
+    dense-grid voxel indices are retained as ``xyz_fine`` for face/occupancy
+    lookups into ``frame.model``.
     """
     a = np.rot90(model, view, axes=(0, 1)).copy()
     nx, ny, nz = a.shape
@@ -143,7 +159,8 @@ def trace_model(model, view, canvas, origin, sampling=DEFAULT_SAMPLING):
     xyz = np.zeros((*gm.shape, 3), np.int16)
     point = np.zeros((*gm.shape, 3), float)
     face = np.zeros(gm.shape, np.uint8)
-    for z in np.arange(nz - .25 * DENSITY, sampling.building_z - .01 * DENSITY, -sampling.building_step):
+    for z in np.arange(nz - .25 * DENSITY, sampling.building_z - .01 * DENSITY,
+                       -sampling.building_step):
         ix = np.floor(z + v - u * .5).astype(int)
         iy = np.floor(z + v + u * .5).astype(int)
         yy, xx = np.nonzero(~hit & (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny))
@@ -207,4 +224,3 @@ def render_voxels(model, view, canvas, origin, ramps, lighting=DEFAULT_SCENE):
     frame = trace_model(model, view, canvas, origin)
     building = indexed(frame.mat, shade(frame.normal, frame.shadow, lighting.standard), frame.hit, ramps)
     return finish(frame, stone_ground(frame, lighting), building)
-

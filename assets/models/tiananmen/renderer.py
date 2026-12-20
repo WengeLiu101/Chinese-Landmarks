@@ -1,145 +1,100 @@
-"""Tiananmen roof/river adapter; shared projection, lighting and shadow pipeline."""
+"""Material treatment for the gate tower in the accepted Tiananmen camera."""
 from pathlib import Path
-import json
+import sys
+
 import numpy as np
-from render_core import trace_model, shade, finish, DEFAULT_SCENE
-from plaza_material import DENSITY, ZOOM, SCALE, paving, px
-from render_core import indexed as index_material
-RAMPS={1:[4,5,6,7,8,9,10,11],2:[178,179,180,181,162,163,164],
- 3:[60,61,62,63,64,65,66,67],4:[178,179,180,181,162,163],
- 5:[96,97,98,99,100,101,102],6:[1,2,3,4],7:[154,155,156,157,158,159,160],
- 8:[88,89,90,91,92,93,94],9:[88,89,90,91,92,93],10:[32,33,34,35,36],
- 11:[7,8,9,10,11,12,13,14],12:[114,115,116,117,118,120,121],13:[16,17,18,19,20],
- 14:[212,212,212,212],15:[114,115,116,117]}
 
-def indexed(material, light, mask):
- out = index_material(material, light, mask, RAMPS)
- # Material ids >= 16 are direct palette indices (e.g. the 53x68 quantised
- # Mao portrait), bypassing lighting/shading remaps.
- direct = mask & (material >= 16)
- if direct.any():
-  out[direct] = material[direct]
- return out
-ROOT=Path(__file__).resolve().parent
-W,H=px(416,288)
+SOURCE = Path(__file__).resolve().parent
+sys.path.insert(0, str(SOURCE))
+import tiananmen_tower as tower
+from plaza_material import DENSITY, SCALE, ZOOM, px as zoom_px, paving
+from render_core import DEFAULT_SCENE, finish, indexed, shade, trace_model
 
-def render(model,view, *, lighting=DEFAULT_SCENE):
- nx = model.shape[view % 2]
- origin = (round(nx * SCALE) + px(16), px(48))
- frame = trace_model(model, view, (W, H), origin)
- point, xyz, hit, mat = frame.point, frame.xyz, frame.hit, frame.mat
- face, normal = frame.face, frame.normal
- gx, gy, gm = frame.gx, frame.gy, frame.gm
- gi, gj, gmat = frame.gi, frame.gj, frame.gmat
- # Surface patterns remain attached to the model when rotated.
- x,y,z=point[:,:,0].copy(),point[:,:,1].copy(),point[:,:,2]
- # frame.point 是逻辑单位，镜像轴也要用逻辑尺寸
- if view==1: x,y=y,model.shape[1]/DENSITY-x
- elif view==2: x,y=model.shape[0]/DENSITY-x,model.shape[1]/DENSITY-y
- elif view==3: x,y=model.shape[0]/DENSITY-y,x
- mx,my,mz=x.copy(),y.copy(),z.copy()
- # Map surfaces back through the uniform model transform for roof normals.
- x,y,z=(x-4)/1.3,(y-2)/1.3,z/1.3
- roofdefs=json.loads((ROOT/'geometry.json').read_text())['roofs']
- roofmask=np.zeros((H,W),bool)
- roof_masks=[]
- for roof in roofdefs:
-  cx,cy,hx,hy,base,rise,ridge=(roof[k] for k in ['cx','cy','hx','hy','base','rise','ridge'])
-  dx=x-cx-.5; dy=y-cy-.5
-  m=hit&(mat==3)&(abs(dx)<=hx+1)&(abs(dy)<=hy+1)&(z>=base)&(z<=base+rise+1)
-  roofmask|=m; roof_masks.append(m)
-  slopey=1.45*rise/hy*np.maximum(0,1-abs(dy)/hy)**.45*np.sign(dy)
-  slopex=rise/max(1,hx-ridge)*np.sign(dx)
-  side=(abs(dx)>ridge+2)&((abs(dx)-ridge)/(hx-ridge)>abs(dy)/hy)
-  n=np.stack([np.where(side,slopex,0),np.where(side,0,slopey),np.ones((H,W))],axis=2)
-  for _ in range(view): n=np.stack([-n[:,:,1],n[:,:,0],n[:,:,2]],axis=2)
-  n/=np.linalg.norm(n,axis=2)[:,:,None]; normal[m]=n[m]
- if ZOOM > 1:
-  # 4x 特调：trace_model 的体素 hit 坐标在斜屋面上有亚体素锯齿，
-  # 直接用来做瓦垄/法线会得到波浪点阵。先对屋面内坐标做屏蔽高斯平滑
-  # （只平滑坐标，不改变屋顶遮罩/轮廓），再算解析法线与瓦垄相位。
-  from scipy.ndimage import gaussian_filter
-  sig = 0.30 * ZOOM
-  def _smooth_masked(a, mask, sigma):
-   w = gaussian_filter(mask.astype(np.float32), sigma)
-   v = gaussian_filter(np.where(mask, a, 0).astype(np.float32), sigma)
-   return v / np.maximum(w, 1e-6)
-  # x - z、y - z 是屏幕栅格的线性函数（射线方向不变量，不含体素锯齿）；
-  # 只把高度 z 做较强平滑（抹掉 _roof_ribs 的 1 体素凸起波纹），再拼回世界坐标。
-  sig_z = 0.60 * ZOOM
-  zs = _smooth_masked(z, roofmask, sig_z)
-  ax = x - z
-  ay = y - z
-  xs = zs + ax
-  ys = zs + ay
-  roof_side = np.zeros((H,W),bool)
-  for roof, m in zip(roofdefs, roof_masks):
-   cx,cy,hx,hy,base,rise,ridge=(roof[k] for k in ['cx','cy','hx','hy','base','rise','ridge'])
-   dx=xs-cx-.5; dy=ys-cy-.5
-   slopey=1.45*rise/hy*np.maximum(0,1-abs(dy)/hy)**.45*np.sign(dy)
-   slopex=rise/max(1,hx-ridge)*np.sign(dx)
-   side=(abs(dx)>ridge+2)&((abs(dx)-ridge)/(hx-ridge)>abs(dy)/hy)
-   roof_side |= side & m
-   n=np.stack([np.where(side,slopex,0),np.where(side,0,slopey),np.ones((H,W))],axis=2)
-   for _ in range(view): n=np.stack([-n[:,:,1],n[:,:,0],n[:,:,2]],axis=2)
-   n/=np.linalg.norm(n,axis=2)[:,:,None]; normal[m]=n[m]
- # 4x: 屋面/看台凸面清除体素阶梯自遮挡点噪（保留其它部位的真实投影阴影）
- shadow = frame.shadow
- if ZOOM > 1:
-  shadow = frame.shadow.copy()
-  shadow[roofmask] = False
- light = shade(normal, shadow, lighting.standard)
- paint = mat.copy()
- if ZOOM > 1:
-  # 观礼台已由 tiananmen_refine 重建为红色台阶 + 白石踏步；保持模型材质，
-  # 只清除体素台阶自遮挡点噪，不做旧版的灰/红二值覆盖。
-  stand = hit & ((((mx >= 9) & (mx < 73)) | ((mx >= 247) & (mx < 311)))
-                 & (my >= 47) & (my < 96) & (mz >= 1) & (mz <= 24))
-  if stand.any():
-   shadow[stand] = False
-   light[stand] = shade(normal, shadow, lighting.standard)[stand]
-  # 4x 专属：瓦垄每 1 个模型单位一条（约 6 px），0.30 占空、0.08 对比；
-  # 原 %3 间距在 4x 下约 19 px，像粗带子而不是瓦垄。1x 保持原样。
-  # 4x 瓦垄：1 模型单位一条，0.30 占空 0.08 对比；坐标用屏幕栅格线性不变量
-  # x-z / y-z（正坡用 x-z，歇山侧坡用 y-z），得到笔直的屋脊向瓦垄，
-  # 不再被屋面体素台阶的 z 起伏扭曲成波浪；边缘 0.10 单位软过渡做抗锯齿。
-  ax = x - z
-  ay = y - z
-  ribcoord = np.where(roof_side, ay, ax)
-  phase = ribcoord - np.floor(ribcoord)
-  aa = 0.10
-  cov = np.where(phase < 0.30, np.clip(np.minimum(phase, 0.30 - phase) / aa, 0, 1), 0)
-  light[roofmask] -= 0.08 * cov[roofmask]
-  # 城台女儿墙的望柱：正面（法线沿 y）按 x、侧面按 y，每 2 个模型单位一根
-  parapet = hit & (mat == 11) & (z >= 22.6) & (z <= 25.2)
-  if parapet.any():
-   u = np.where(np.abs(normal[:,:,0]) > .5, y, x)
-   light[parapet & ((u / 1.538) % 2.0 < .35)] -= .10
- else:
-  ribs=(np.floor(x).astype(int)%3==0)
-  light[roofmask&ribs]-=.10
- leaf=(mat==8)|(mat==9)
- grain=((xyz[:,:,0]*17+xyz[:,:,1]*29+xyz[:,:,2]*11)%13-6)/75
- light[leaf]+=grain[leaf]
- building=indexed(paint,light,hit)
- gshadow = frame.gshadow
- pattern=(((gi//2)*17+(gj//2)*31)%19-9)/1000
- glight=np.full((H,W),.73)+pattern
- joints=(gj%6==0)|((gi+(gj//6%2)*4)%9==0)
- glight[joints&(gmat==1)]-=.08
- water=gmat==7
- if ZOOM > 1:
-  # 4x 金水河：沿解析河道曲线的平滑水光（连续坐标，替代 1x 的整格 ripple）。
-  # 河岸线在 4x 模型里已用解析曲线重画；这里高光也跟随曲线，消除方格块感。
-  yc = 114.5 + 10.0 * ((gx - 160.0) / 156.0) ** 2
-  dy = gy - yc
-  glint = np.exp(-((np.abs(dy) - 6.4) / 1.15) ** 2) * (0.55 + 0.45 * np.sin(gx * 0.55 + dy * 0.35))
-  glight[water] = .56 + pattern[water] * 2 + .15 * glint[water]
- else:
-  glight[water]=.57+pattern[water]*2
-  ripple=water&((gi+gj*5)%23<3); glight[ripple]+=.16
- glight[gshadow]-=lighting.ground_darkening
- ground=indexed(gmat,glight,gm)
- paved=gm&(gmat==1)
- ground[paved]=paving(gx,gy,gshadow,shadow_colors=lighting.paving_shadow)[paved]
- return finish(frame, ground, building)
+RAMPS = {
+    1: [4, 5, 6, 7, 8, 9, 10, 11],
+    2: [178, 179, 180, 181, 162, 163, 164],
+    3: [60, 61, 62, 63, 64, 65, 66, 67],
+    4: [178, 179, 180, 181, 162, 163],
+    5: [96, 97, 98, 99, 100, 101, 102],
+    6: [1, 2, 3, 4],
+    7: [154, 155, 156, 157, 158, 159, 160],
+    8: [88, 89, 90, 91, 92, 93, 94],
+    9: [88, 89, 90, 91, 92, 93],
+    10: [32, 33, 34, 35, 36],
+    11: [7, 8, 9, 10, 11, 12, 13, 14],
+    12: [114, 115, 116, 117, 118, 120, 121],
+    13: [16, 17, 18, 19, 20],
+    tower.TILE: [61, 61, 62, 62, 63, 63, 64, 64, 64, 192, 192, 192, 193, 65, 65, 195, 195],
+    tower.CAP: [61, 62, 63, 64, 65, 193, 195, 196],
+    tower.FASCIA: [70, 71, 72, 73, 74, 75],
+    tower.POST: [41, 42, 43, 162, 163, 163],
+    tower.PANEL: [40, 41, 42, 43, 44, 162],
+    tower.WINDOW: [70, 71, 72, 73, 74],
+    tower.BEAM: [16, 17, 156, 98, 99, 100],
+    tower.GILT: [55, 56, 64, 65, 195, 196],
+    tower.GABLE: [34, 35, 36, 37, 38, 39],
+}
+
+
+def render(model, view, *, lighting=DEFAULT_SCENE):
+    nx = model.shape[view % 2]
+    frame = trace_model(model, view, zoom_px(416, 288), (round(nx * SCALE) + zoom_px(16), zoom_px(48)))
+    cx, cy = tower.CENTRE
+    width, depth = model.shape[0]/DENSITY, model.shape[1]/DENSITY
+    for _ in range(view):
+        cx, cy = depth-cy, cx
+        width, depth = depth, width
+    px, py, pz = frame.point.transpose(2, 0, 1)
+    x, y = px-cx, py-cy
+    for _ in range(view):
+        x, y = y, -x
+
+    normal = frame.normal.copy()
+    tiles = frame.mat == tower.TILE
+    for surface, mask in ((tower.lower_roof, tiles & (pz < tower.UPPER_EAVE-2)),
+                          (tower.upper_roof, tiles & (pz >= tower.UPPER_EAVE-2))):
+        u, v = x[mask], y[mask]
+        # Use the generating surface for the tile normals on both sides of each hip.
+        dx = (surface(u+.05, v) - surface(u-.05, v)) / .1
+        dy = (surface(u, v+.05) - surface(u, v-.05)) / .1
+        for _ in range(view):
+            dx, dy = -dy, dx
+        n = np.column_stack((-dx, -dy, np.ones_like(dx)))
+        normal[mask] = n / np.linalg.norm(n, axis=1, keepdims=True)
+    light = shade(normal, frame.shadow, lighting.standard)
+    # Tile runs follow the fall line of each face, perpendicular to its eave.
+    end_face = np.where(pz < tower.UPPER_EAVE-2,
+                        (tower.LOWER_HALF[0]-abs(x))/(tower.LOWER_HALF[0]-tower.UPPER_WALL[0])
+                        < (tower.LOWER_HALF[1]-abs(y))/(tower.LOWER_HALF[1]-tower.UPPER_WALL[1]), abs(x) > tower.GABLE_X+1)
+    across = np.where(end_face, y, x)
+    light[tiles & (np.floor(across + .5).astype(int) % 4 == 0)] -= .12
+    # Restrained ochre motifs on the shaded end gable.
+    end_panel = frame.mat == tower.GABLE
+    lattice = (np.floor(y + pz).astype(int) % 5 == 0) | (np.floor(y - pz).astype(int) % 5 == 0)
+    light[end_panel & lattice] += .34
+    # The accepted trees, river and screen-aligned paving use their original material rules.
+    leaves = np.isin(frame.mat, (8, 9))
+    i, j, k = frame.xyz[leaves].T
+    light[leaves] += ((i*17+j*29+k*11) % 13-6)/75
+    building = indexed(frame.mat, light, frame.hit, RAMPS)
+    i, j = frame.gi, frame.gj
+    water_light = .57 + (((i//2)*17+(j//2)*31) % 19-9)/500
+    water_light += ((i+j*5) % 23 < 3) * .16
+    water_light -= frame.gshadow * lighting.ground_darkening
+    water = frame.gm & (frame.gmat == 7)
+    if ZOOM > 1:
+        # 4x 金水河：沿解析河道曲线的平滑水光（与 refined model 的二次曲线河岸一致）。
+        yc = 114.5 + 10.0 * ((frame.gx - 160.0) / 156.0) ** 2
+        dy = frame.gy - yc
+        glint = np.exp(-((np.abs(dy) - 6.4) / 1.15) ** 2) * (
+            0.55 + 0.45 * np.sin(frame.gx * 0.55 + dy * 0.35))
+        water_light = np.where(water,
+                               .56 + (((i//2)*17+(j//2)*31) % 19-9)/500 * 2
+                              + .15 * glint, water_light)
+    # Every ground material is composed; materials 6/11 can occur on the refined
+    # facade base layer and must not leave holes in the exported ground tiles.
+    ground = indexed(frame.gmat, water_light, frame.gm, RAMPS)
+    paved = frame.gm & (frame.gmat == 1)
+    ground[paved] = paving(frame.gx[paved], frame.gy[paved], frame.gshadow[paved],
+                           shadow_colors=lighting.paving_shadow)
+    return finish(frame, ground, building)

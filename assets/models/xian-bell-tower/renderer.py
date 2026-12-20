@@ -30,7 +30,7 @@ SAMPLING = Sampling(building_step=.125)
 
 def render(model, view, *, lighting=DEFAULT_SCENE, canvas=px(224, 176), origin=px(112, 52)):
     frame = trace_model(model, view, canvas, origin, SAMPLING)
-    size = model.shape[0] / DENSITY      # frame.point 是逻辑单位，这里也要逻辑尺寸
+    size = model.shape[0] / DENSITY
     x, y, z = frame.point.transpose(2, 0, 1)
     # Roof/base textures are symmetric; no inverse rotation needed. World paving
     # remains untouched, and the normals below are already in the rotated frame.

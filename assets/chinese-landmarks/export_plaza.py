@@ -13,6 +13,7 @@ VIEWS = {kind: 1 if kind == 'plain' else 4 for kind in KINDS}
 def origin():
     """道具渲染的 1x 起点（屏幕像素），随 ZOOM 缩放。"""
     return px(48, 24)
+ORIGIN = origin()  # 1x preview/tool compatibility
 # Model IDs and deliberate DOS ramps. Clothing is subdued and non-company-colour.
 RAMPS = {1: [8, 10, 11, 12], 2: [32, 33, 34, 35], 3: [1, 2, 3, 4],
          4: [16, 17, 18, 19], 5: [178, 179, 180, 181], 6: [116, 118, 120, 121],
