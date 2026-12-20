@@ -490,6 +490,71 @@ def _river_ground(vol, d):
     vol[:, :, 0] = np.where(water, 7, 1).astype(vol.dtype)
 
 
+# ---- 平时状态的观礼台：红色斜坡台阶平台 + 白石踏步/后沿栏杆 -------------
+# 原模型两座看台是密集的白色棋盘台阶 + 红色独立座椅，放大后颗粒很碎。
+# 现实中天安门两侧的固定观礼台是 1954 年建成的永久性建筑（北高南低、
+# 阶梯式平台、红色基座、白色栏杆），座椅只在阅兵/庆典前临时加装；平时
+# 拆除座椅后是连续的红色台阶平台。这里重建为干净的台阶剖面 + 白石
+# 楼梯分隔带 + 后沿白石栏杆，两座看台镜像对称。
+STAND_X = (9, 247)            # 左右看台最西/最东一列的模型 x 起点（宽 64）
+STAND_Y = (47, 96)            # 后沿 y=47 到前沿 y=95
+STAND_AISLES = (9, 10, 20, 21, 31, 32, 42, 43, 53, 54)   # 五条白石踏步
+
+def _stand_top(y):
+    """看台在模型 y 行的顶面体素 z（北高南低，每级约 2~3 体素）。"""
+    if y <= 47:
+        return 23
+    if y <= 54:
+        return 21
+    if y <= 61:
+        return 18
+    if y <= 67:
+        return 16
+    if y <= 74:
+        return 13
+    if y <= 80:
+        return 11
+    if y <= 86:
+        return 9
+    if y <= 93:
+        return 8
+    return 6
+
+def _reviewing_stands(vol, d):
+    """在密网格上重画两座固定观礼台；1x（d=1）与 4x/5x 使用同一剖面。"""
+    nx, ny, nz = vol.shape
+    ntops = [_stand_top(y) for y in range(STAND_Y[0], STAND_Y[1])]
+    max_top = max(ntops)
+    Z = (max_top + 1) * d
+    if Z > nz:
+        raise ValueError((Z, nz))
+    lx = np.arange(64 * d) // d
+    ly = np.arange(STAND_Y[0] * d, STAND_Y[1] * d) // d
+    shape = (64 * d, len(ly), Z)
+    top = np.broadcast_to(np.array([_stand_top(int(y)) for y in ly], dtype=np.int16)[None, :, None], shape)
+    zl = np.broadcast_to((np.arange(Z) // d)[None, None, :], shape)
+    occ = (zl >= 1) & (zl <= top)
+    mat = np.zeros(shape, np.uint8)
+    mat[occ] = 2                         # 踏面亮红
+    mat[occ & (zl < top)] = 4            # 立面/侧墙深红
+    aisles = np.isin(lx, STAND_AISLES)[:, None, None]
+    mat[occ & aisles] = 11               # 五条白石楼梯
+    back = (ly == STAND_Y[0])[None, :, None]
+    mat[occ & back] = 11                 # 后沿白石栏杆/压顶
+    front = (ly >= 94)[None, :, None]
+    mat[occ & front] = 4
+    mat[occ & front & (zl == top)] = 11  # 前沿白石压顶
+    side = ((lx == 0) | (lx == 63))[:, None, None]
+    mat[occ & side & (zl == top)] = 11   # 两侧墙顶白石压顶
+    clear_end = min(nz, 28 * d)
+    for x0 in STAND_X:
+        xa, xb = x0 * d, (x0 + 64) * d
+        if xb > nx:
+            raise ValueError((xb, nx))
+        vol[xa:xb, STAND_Y[0] * d:STAND_Y[1] * d, d:clear_end] = 0
+        vol[xa:xb, STAND_Y[0] * d:STAND_Y[1] * d, d:Z] = mat[:, :, d:]
+
+
 def _one(volume, d):
     occ = _resample3_occ(volume, d)
     material = _nearest_material(volume, d)
@@ -501,4 +566,5 @@ def _one(volume, d):
     _wall_courses(out, d)
     _arch_rings(out, d)
     _parapet_posts(out, d)
+    _reviewing_stands(out, d)
     return out

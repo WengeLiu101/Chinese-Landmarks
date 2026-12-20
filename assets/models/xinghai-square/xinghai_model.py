@@ -2,7 +2,6 @@
 import os
 import numpy as np
 from PIL import Image, ImageDraw
-from export_plaza import make_model
 
 DENSITY = int(os.environ.get('OPRL_DENSITY', 1))
 SIZE, HEIGHT = 200*DENSITY, 88*DENSITY
@@ -194,18 +193,4 @@ def make_model_array():
             tube([(cx+sign*2*DENSITY,cy,8*DENSITY), (cx+sign*2.5*DENSITY,cy,10*DENSITY),
                   (cx+sign*1*DENSITY,cy,10*DENSITY), (cx+sign*1*DENSITY,cy,9*DENSITY)], .6*DENSITY, BRONZE)
 
-    # Reuse the public 5-unit adult geometry with different poses/orientations.
-    walkers = make_model('walkers')
-    people = (walkers[10:13,12:14,1:6], walkers[10:13,19:21,1:6], walkers[26:29,26:29,1:6])
-    positions = ((94,113,0), (101,115,1), (45,94,2), (49,96,0), (65,119,1),
-                 (121,72,2), (146,120,0), (72,150,1), (129,153,2), (34,101,0), (161,87,1))
-    for k, (cx,cy,variant) in enumerate(positions):
-        prop = np.repeat(np.repeat(np.repeat(people[variant], DENSITY, 0), DENSITY, 1), DENSITY, 2)
-        prop = np.rot90(prop, k%4, axes=(0,1))
-        nx, ny, nz = prop.shape
-        cx, cy = cx*DENSITY, cy*DENSITY
-        base = int(np.nonzero(model[cx,cy])[0].max())+1
-        target = model[cx:cx+nx,cy:cy+ny,base:base+nz]
-        occupied = prop != 0
-        target[occupied] = prop[occupied]+PROP_OFFSET
     return model

@@ -1,7 +1,6 @@
 """Built Gate to the East: photo-estimated envelope, documented metric anchors."""
 import os
 import numpy as np
-from export_plaza import make_model as make_prop
 
 # Extrazoom discretisation: the same physical shape sampled on a grid DENSITY
 # times finer in every axis. DENSITY=1 reproduces the native-rate model exactly.
@@ -77,13 +76,6 @@ def make_model():
     for lo, hi in ((27,43),(117,133)):
         a[lo*d:hi*d,31*d:33*d,2*d:8*d] = ENTRY
         a[(lo-2)*d:(hi+2)*d,26*d:34*d,8*d:9*d] = METAL
-    # Public-size adults: unchanged five-unit geometry, sparse entrance activity.
-    source = make_prop('walkers')
-    people = (source[10:13,12:14,1:6],source[10:13,19:21,1:6],source[26:29,26:29,1:6])
-    for i,(px,py) in enumerate(((41,14),(46,16),(115,15),(80,34),(83,37),(25,104))):
-        p = np.repeat(np.repeat(np.repeat(people[i%3],d,0),d,1),d,2)
-        target = a[px*d:px*d+p.shape[0],py*d:py*d+p.shape[1],d:d+p.shape[2]]
-        target[p!=0] = p[p!=0]+PROP_OFFSET
     # Turn the whole assembly, preserving proportions. The regular game camera
     # now shows a frontal opening in v0/v2 and a credible narrow side in v1/v3.
     cx,cy = CENTER[0]*d,CENTER[1]*d

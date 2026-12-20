@@ -6,7 +6,6 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'assets/chinese-landmarks'))
-from export_plaza import make_model
 
 # Extrazoom discretisation: the same physical shape sampled on a grid DENSITY
 # times finer in every axis; DENSITY=1 reproduces the native-rate model exactly.
@@ -162,16 +161,4 @@ def make_building():
         model[x*d:(x+length)*d, y*d:(y+2)*d, top:top+2*d] = VENT
         model[x*d:(x+length)*d, y*d:(y+2)*d, top+d:top+2*d] = METAL
 
-    # Exact copies of current public adults: five model units tall. The props are
-    # authored at 40 voxels/tile, so slice first then upsample the slice xDENSITY.
-    public = make_model('walkers')
-    people = [public[10:13, 12:14, 1:6], public[10:13, 19:21, 1:6],
-              public[26:29, 26:29, 1:6]]
-    for i, (x, y, turn) in enumerate([(42, 154, 0), (47, 155, 0),
-                                     (86, 153, 1), (155, 100, 1), (155, 108, 2)]):
-        person = np.rot90(people[i % 3], turn, axes=(0, 1))
-        person = np.repeat(np.repeat(np.repeat(person, d, 0), d, 1), d, 2)
-        target = model[x*d:x*d+person.shape[0], y*d:y*d+person.shape[1], d:d+person.shape[2]]
-        mask = person != 0
-        target[mask] = person[mask] + PROP_OFFSET
     return model

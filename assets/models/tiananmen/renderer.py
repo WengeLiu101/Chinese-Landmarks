@@ -37,6 +37,7 @@ def render(model,view, *, lighting=DEFAULT_SCENE):
  if view==1: x,y=y,model.shape[1]/DENSITY-x
  elif view==2: x,y=model.shape[0]/DENSITY-x,model.shape[1]/DENSITY-y
  elif view==3: x,y=model.shape[0]/DENSITY-y,x
+ mx,my,mz=x.copy(),y.copy(),z.copy()
  # Map surfaces back through the uniform model transform for roof normals.
  x,y,z=(x-4)/1.3,(y-2)/1.3,z/1.3
  roofdefs=json.loads((ROOT/'geometry.json').read_text())['roofs']
@@ -90,19 +91,13 @@ def render(model,view, *, lighting=DEFAULT_SCENE):
  light = shade(normal, shadow, lighting.standard)
  paint = mat.copy()
  if ZOOM > 1:
-  # 看台（2026-12-18 校准包围盒，geometry.json: x 5..51 / 188..234, y 35..71, z 1..20）：
-  # 旧版只覆盖一座看台的一角，另一座保留 1x 灰白棋盘麻点。
-  # 4x 统一成 m11 灰台阶 + m2 红座席；灰台阶用解析上法线并清除体素自遮挡。
-  stand = hit & (((x > 5) & (x < 51)) | ((x > 188) & (x < 234))) & (y > 35) & (y < 71) & (z > 1) & (z < 20)
+  # 观礼台已由 tiananmen_refine 重建为红色台阶 + 白石踏步；保持模型材质，
+  # 只清除体素台阶自遮挡点噪，不做旧版的灰/红二值覆盖。
+  stand = hit & ((((mx >= 9) & (mx < 73)) | ((mx >= 247) & (mx < 311)))
+                 & (my >= 47) & (my < 96) & (mz >= 1) & (mz <= 24))
   if stand.any():
    shadow[stand] = False
-   grey = stand & ((mat == 1) | (mat == 7) | (mat == 11))
-   seat = stand & ((mat == 2) | (mat == 4))
-   paint[grey] = 11
-   paint[seat] = 2
-   normal[grey] = (0, 0, 1)
    light[stand] = shade(normal, shadow, lighting.standard)[stand]
-   light[seat & (normal[:,:,2] > .5)] += .05
   # 4x 专属：瓦垄每 1 个模型单位一条（约 6 px），0.30 占空、0.08 对比；
   # 原 %3 间距在 4x 下约 19 px，像粗带子而不是瓦垄。1x 保持原样。
   # 4x 瓦垄：1 模型单位一条，0.30 占空 0.08 对比；坐标用屏幕栅格线性不变量

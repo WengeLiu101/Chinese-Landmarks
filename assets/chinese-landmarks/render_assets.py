@@ -27,7 +27,7 @@ REFERENCE = ASSETS / 'reference'
 DEFAULT_OUTPUT = ASSETS.parent / 'build/current'
 FRAGMENTS = ('grf.nml', 'plaza.nml', 'oriental-pearl-object.nml',
              'tiananmen.nml', 'temple-of-heaven.nml', 'water-cube.nml', 'xian-bell-tower.nml', 'canton-tower.nml',
-             'xinghai-square.nml', 'yellow-crane-tower.nml', 'gate-to-the-east.nml')
+             'xinghai-square.nml', 'yellow-crane-tower.nml', 'gate-to-the-east.nml', 'industries.nml')
 
 
 @dataclass(frozen=True)

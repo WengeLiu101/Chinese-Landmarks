@@ -1,7 +1,6 @@
 """Xi'an Bell Tower: measured base/height, photo-estimated timber and roofs."""
 import os
 import numpy as np
-from export_plaza import make_model
 
 ART_SCALE = 4.0
 UNITS_PER_METRE = ART_SCALE / 2
@@ -129,12 +128,4 @@ def make_building():
     for z0, z1, half in ((39.9, 40.3, 1.0), (40.3, 41.8, .75), (41.8, 42.3, .4)):
         box(-half, -half, z0, half, half, z1, GOLD)
 
-    # Two sparse visitors use the shared adult geometry, independent of art scale.
-    person = make_model('walkers')[10:13, 12:14, 1:6]
-    # Slice the 40-unit prop (logical 1x), then upsample to the active density.
-    person = np.repeat(np.repeat(np.repeat(person, DENSITY, 0), DENSITY, 1), DENSITY, 2)
-    for px, py in ((91, 109), (105, 92)):
-        px, py = px*DENSITY, py*DENSITY
-        target = a[px:px+3*DENSITY, py:py+2*DENSITY, DENSITY:6*DENSITY]
-        target[person != 0] = person[person != 0]+PROP_OFFSET
     return a

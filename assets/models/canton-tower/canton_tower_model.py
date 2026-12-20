@@ -157,12 +157,4 @@ def make_model():
     # Explicit last pixel-column fixes the model top at 394 units.
     model[62*d, 58*d, 378*d:394*d] = COLUMN
 
-    # Reuse the public 5-unit adults, unchanged in scale.
-    from export_plaza import make_model as public_model
-    people = public_model('walkers')
-    # Props are authored at 40 voxels/tile, so upsample the pasted prop xDENSITY.
-    people = np.repeat(np.repeat(np.repeat(people, d, 0), d, 1), d, 2)
-    target = model[73*d:113*d, 16*d:56*d, :24*d]
-    occupied = people != 0
-    target[occupied] = people[occupied] + PROP_OFFSET
     return model

@@ -5,7 +5,6 @@ terrace and opening layout are photo estimates, not survey dimensions.
 """
 import os
 import numpy as np
-from export_plaza import make_model as make_prop
 
 SIZE, HEIGHT = 120, 128
 # Extrazoom discretisation: the same physical shape rendered on a grid DENSITY
@@ -200,14 +199,4 @@ def make_model(art_scale=ART_SCALE):
     radius = np.interp(crown_z,heights,radii)
     a[(crown_z>=46.25)&(crown_z<51.4)&(radial<=radius)] = GOLD
     a[(crown_z>50.7)&(crown_z<=51.4)&(radial<.51)] = RED
-    # Four public-size adults; no rescaling with the building. The props are
-    # authored at 40 voxels/tile, so slice first then upsample with np.repeat.
-    person = make_prop('walkers')[10:13,12:14,1:6]
-    person = np.repeat(np.repeat(np.repeat(person,dens,0),dens,1),dens,2)
-    person_shape = person.shape
-    for px,py in ((16,48),(18,54),(96,84),(91,91)):
-        px, py = px*dens, py*dens
-        target = a[px:px+person_shape[0],py:py+person_shape[1],
-                   dens:dens+person_shape[2]]
-        target[person!=0] = person[person!=0]+PROP_OFFSET
     return a

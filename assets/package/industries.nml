@@ -1,0 +1,1739 @@
+// ---------------------------------------------------------------------------
+// Town landmark industries (every landmark is also a town industry)
+//
+// - Each landmark has its own industry layout using the view-0 object tile
+//   sprites, so town industries and manually placed objects stay pixel-identical.
+// - No default industry is overridden. New IDs are local to this GRF, so other
+//   industry NewGRFs can coexist. DO_NOT_FORCE_INSTANCE keeps map generation
+//   proportional instead of forcing all nine into every map.
+// - Cargo balance: every landmark accepts and produces Passengers and Mail.
+//   Baseline production is emitted by a fixed produce_256_ticks callback every
+//   256 ticks, independent of delivered inputs and production level; the
+//   produce_cargo entries are 0 so no prod-level-scaled production is added.
+//   Delivery bonus is OR-based inside the same callback: it captures the
+//   waiting amounts of every accepted cargo once, consumes all delivered
+//   units, and adds each input's per-unit bonus output independently.
+//   Delivering ANY ONE accepted cargo type is enough; there is no requirement
+//   to supply all accepted types. For example, in Oriental Pearl 4 PASS yield
+//   +1 MAIL and +1 VALU. Zero input still yields the fixed baseline.
+//   Some landmarks additionally accept/produce Goods or Valuables.
+//   Note: the OpenTTD industry window lists every accepted cargo type under
+//   "Needs" (it has no OR notation); waiting stock is consumed each production
+//   cycle. IND_FLAG_LONG_CARGO_TYPE_LISTS enables CargoTypesUnlimited, and the
+//   cargo_subtype_display callback returns 0x401 (None) so the window shows
+//   cargo names only, without stock amounts.
+// ---------------------------------------------------------------------------
+
+cargotable {
+    PASS, MAIL, GOOD, VALU
+}
+
+item(FEAT_INDUSTRYTILES, ind_pearl_t0_0, 0) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_pearl_t0_1, 1) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_pearl_t1_0, 2) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_pearl_t1_1, 3) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: layout_v0_1_1;
+    }
+}
+
+tilelayout layout_ind_pearl {
+    0, 0: ind_pearl_t0_0;
+    0, 1: ind_pearl_t0_1;
+    1, 0: ind_pearl_t1_0;
+    1, 1: ind_pearl_t1_1;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_pearl_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 4 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 4 + LOAD_TEMP(3) / 2; MAIL: 2 + LOAD_TEMP(0) / 4; VALU: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(2) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_pearl_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_pearl_prod;
+}
+
+// Hide the waiting-stock amount on every accepted cargo row in the industry
+// window (cb37 result 0x401 = CargoSuffixDisplay::None, name only).
+switch(FEAT_INDUSTRIES, SELF, ind_cargo_subtype_display_cb, []) {
+    return 0x401;
+}
+
+item(FEAT_INDUSTRIES, ind_pearl, 0) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_OBJECT);
+        layouts: [layout_ind_pearl];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("VALU", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 4;
+        prob_in_game: 0;
+        map_colour: 154;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_pearl_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t0_0, 4) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t0_1, 5) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t0_2, 6) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t0_3, 7) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_0_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t1_0, 8) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t1_1, 9) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t1_2, 10) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t1_3, 11) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_1_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t2_0, 12) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t2_1, 13) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t2_2, 14) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_2_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t2_3, 15) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_2_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t3_0, 16) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_3_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t3_1, 17) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_3_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t3_2, 18) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_3_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t3_3, 19) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_3_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t4_0, 20) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_4_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t4_1, 21) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_4_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t4_2, 22) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_4_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t4_3, 23) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_4_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t5_0, 24) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_5_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t5_1, 25) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_5_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t5_2, 26) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_5_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t5_3, 27) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_5_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t6_0, 28) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_6_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t6_1, 29) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_6_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t6_2, 30) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_6_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t6_3, 31) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_6_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t7_0, 32) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_7_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t7_1, 33) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_7_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t7_2, 34) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_7_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_tiananmen_t7_3, 35) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: tam_layout_v0_7_3;
+    }
+}
+
+tilelayout layout_ind_tiananmen {
+    0, 0: ind_tiananmen_t0_0;
+    0, 1: ind_tiananmen_t0_1;
+    0, 2: ind_tiananmen_t0_2;
+    0, 3: ind_tiananmen_t0_3;
+    1, 0: ind_tiananmen_t1_0;
+    1, 1: ind_tiananmen_t1_1;
+    1, 2: ind_tiananmen_t1_2;
+    1, 3: ind_tiananmen_t1_3;
+    2, 0: ind_tiananmen_t2_0;
+    2, 1: ind_tiananmen_t2_1;
+    2, 2: ind_tiananmen_t2_2;
+    2, 3: ind_tiananmen_t2_3;
+    3, 0: ind_tiananmen_t3_0;
+    3, 1: ind_tiananmen_t3_1;
+    3, 2: ind_tiananmen_t3_2;
+    3, 3: ind_tiananmen_t3_3;
+    4, 0: ind_tiananmen_t4_0;
+    4, 1: ind_tiananmen_t4_1;
+    4, 2: ind_tiananmen_t4_2;
+    4, 3: ind_tiananmen_t4_3;
+    5, 0: ind_tiananmen_t5_0;
+    5, 1: ind_tiananmen_t5_1;
+    5, 2: ind_tiananmen_t5_2;
+    5, 3: ind_tiananmen_t5_3;
+    6, 0: ind_tiananmen_t6_0;
+    6, 1: ind_tiananmen_t6_1;
+    6, 2: ind_tiananmen_t6_2;
+    6, 3: ind_tiananmen_t6_3;
+    7, 0: ind_tiananmen_t7_0;
+    7, 1: ind_tiananmen_t7_1;
+    7, 2: ind_tiananmen_t7_2;
+    7, 3: ind_tiananmen_t7_3;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_tiananmen_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 6 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 2 + LOAD_TEMP(3) / 4; MAIL: 2 + LOAD_TEMP(0) / 4 + LOAD_TEMP(3) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_tiananmen_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_tiananmen_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_tiananmen, 1) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_TIANANMEN);
+        layouts: [layout_ind_tiananmen];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 6;
+        prob_in_game: 0;
+        map_colour: 178;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_tiananmen_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_temple_t0_0, 36) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: toh_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_temple_t0_1, 37) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: toh_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_temple_t1_0, 38) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: toh_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_temple_t1_1, 39) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: toh_layout_v0_1_1;
+    }
+}
+
+tilelayout layout_ind_temple {
+    0, 0: ind_temple_t0_0;
+    0, 1: ind_temple_t0_1;
+    1, 0: ind_temple_t1_0;
+    1, 1: ind_temple_t1_1;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_temple_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 3 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 2 + LOAD_TEMP(3) / 4; MAIL: 1 + LOAD_TEMP(0) / 4; GOOD: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(3) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_temple_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_temple_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_temple, 2) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_TEMPLE_OF_HEAVEN);
+        layouts: [layout_ind_temple];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("GOOD", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 4;
+        prob_in_game: 0;
+        map_colour: 66;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_temple_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t0_0, 40) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t0_1, 41) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t0_2, 42) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t0_3, 43) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_0_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t1_0, 44) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t1_1, 45) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t1_2, 46) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t1_3, 47) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_1_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t2_0, 48) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t2_1, 49) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t2_2, 50) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_2_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t2_3, 51) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_2_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t3_0, 52) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_3_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t3_1, 53) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_3_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t3_2, 54) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_3_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_water_cube_t3_3, 55) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: wc_layout_v0_3_3;
+    }
+}
+
+tilelayout layout_ind_water_cube {
+    0, 0: ind_water_cube_t0_0;
+    0, 1: ind_water_cube_t0_1;
+    0, 2: ind_water_cube_t0_2;
+    0, 3: ind_water_cube_t0_3;
+    1, 0: ind_water_cube_t1_0;
+    1, 1: ind_water_cube_t1_1;
+    1, 2: ind_water_cube_t1_2;
+    1, 3: ind_water_cube_t1_3;
+    2, 0: ind_water_cube_t2_0;
+    2, 1: ind_water_cube_t2_1;
+    2, 2: ind_water_cube_t2_2;
+    2, 3: ind_water_cube_t2_3;
+    3, 0: ind_water_cube_t3_0;
+    3, 1: ind_water_cube_t3_1;
+    3, 2: ind_water_cube_t3_2;
+    3, 3: ind_water_cube_t3_3;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_water_cube_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 4 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 2 + LOAD_TEMP(3) / 4; MAIL: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(3) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_water_cube_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_water_cube_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_water_cube, 3) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_WATER_CUBE);
+        layouts: [layout_ind_water_cube];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 3;
+        prob_in_game: 0;
+        map_colour: 156;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_water_cube_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t0_0, 56) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t0_1, 57) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t0_2, 58) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t1_0, 59) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t1_1, 60) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t1_2, 61) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t2_0, 62) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t2_1, 63) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xian_bell_tower_t2_2, 64) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xbt_layout_v0_2_2;
+    }
+}
+
+tilelayout layout_ind_xian_bell_tower {
+    0, 0: ind_xian_bell_tower_t0_0;
+    0, 1: ind_xian_bell_tower_t0_1;
+    0, 2: ind_xian_bell_tower_t0_2;
+    1, 0: ind_xian_bell_tower_t1_0;
+    1, 1: ind_xian_bell_tower_t1_1;
+    1, 2: ind_xian_bell_tower_t1_2;
+    2, 0: ind_xian_bell_tower_t2_0;
+    2, 1: ind_xian_bell_tower_t2_1;
+    2, 2: ind_xian_bell_tower_t2_2;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_xian_bell_tower_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 3 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 4 + LOAD_TEMP(3) / 2; MAIL: 1 + LOAD_TEMP(0) / 4; VALU: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(2) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_xian_bell_tower_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_xian_bell_tower_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_xian_bell_tower, 4) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_XIAN_BELL_TOWER);
+        layouts: [layout_ind_xian_bell_tower];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("VALU", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 3;
+        prob_in_game: 0;
+        map_colour: 179;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_xian_bell_tower_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t0_0, 65) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t0_1, 66) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t0_2, 67) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t1_0, 68) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t1_1, 69) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t1_2, 70) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t2_0, 71) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t2_1, 72) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_canton_tower_t2_2, 73) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: ct_layout_v0_2_2;
+    }
+}
+
+tilelayout layout_ind_canton_tower {
+    0, 0: ind_canton_tower_t0_0;
+    0, 1: ind_canton_tower_t0_1;
+    0, 2: ind_canton_tower_t0_2;
+    1, 0: ind_canton_tower_t1_0;
+    1, 1: ind_canton_tower_t1_1;
+    1, 2: ind_canton_tower_t1_2;
+    2, 0: ind_canton_tower_t2_0;
+    2, 1: ind_canton_tower_t2_1;
+    2, 2: ind_canton_tower_t2_2;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_canton_tower_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 5 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 4 + LOAD_TEMP(3) / 2; MAIL: 2 + LOAD_TEMP(0) / 4; VALU: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(2) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_canton_tower_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_canton_tower_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_canton_tower, 5) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_CANTON_TOWER);
+        layouts: [layout_ind_canton_tower];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("VALU", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 4;
+        prob_in_game: 0;
+        map_colour: 156;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_canton_tower_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t0_0, 74) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t0_1, 75) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t0_2, 76) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t0_3, 77) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_0_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t0_4, 78) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_0_4;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t1_0, 79) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t1_1, 80) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t1_2, 81) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t1_3, 82) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_1_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t1_4, 83) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_1_4;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t2_0, 84) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t2_1, 85) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t2_2, 86) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_2_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t2_3, 87) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_2_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t2_4, 88) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_2_4;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t3_0, 89) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_3_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t3_1, 90) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_3_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t3_2, 91) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_3_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t3_3, 92) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_3_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t3_4, 93) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_3_4;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t4_0, 94) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_4_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t4_1, 95) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_4_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t4_2, 96) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_4_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t4_3, 97) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_4_3;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_xinghai_square_t4_4, 98) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: xh_layout_v0_4_4;
+    }
+}
+
+tilelayout layout_ind_xinghai_square {
+    0, 0: ind_xinghai_square_t0_0;
+    0, 1: ind_xinghai_square_t0_1;
+    0, 2: ind_xinghai_square_t0_2;
+    0, 3: ind_xinghai_square_t0_3;
+    0, 4: ind_xinghai_square_t0_4;
+    1, 0: ind_xinghai_square_t1_0;
+    1, 1: ind_xinghai_square_t1_1;
+    1, 2: ind_xinghai_square_t1_2;
+    1, 3: ind_xinghai_square_t1_3;
+    1, 4: ind_xinghai_square_t1_4;
+    2, 0: ind_xinghai_square_t2_0;
+    2, 1: ind_xinghai_square_t2_1;
+    2, 2: ind_xinghai_square_t2_2;
+    2, 3: ind_xinghai_square_t2_3;
+    2, 4: ind_xinghai_square_t2_4;
+    3, 0: ind_xinghai_square_t3_0;
+    3, 1: ind_xinghai_square_t3_1;
+    3, 2: ind_xinghai_square_t3_2;
+    3, 3: ind_xinghai_square_t3_3;
+    3, 4: ind_xinghai_square_t3_4;
+    4, 0: ind_xinghai_square_t4_0;
+    4, 1: ind_xinghai_square_t4_1;
+    4, 2: ind_xinghai_square_t4_2;
+    4, 3: ind_xinghai_square_t4_3;
+    4, 4: ind_xinghai_square_t4_4;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_xinghai_square_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2);],
+    [PASS: 5 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 2; MAIL: 1 + LOAD_TEMP(0) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_xinghai_square_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2)]) {
+    ind_xinghai_square_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_xinghai_square, 6) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_XINGHAI_SQUARE);
+        layouts: [layout_ind_xinghai_square];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD")
+        ];
+        prob_map_gen: 4;
+        prob_in_game: 0;
+        map_colour: 154;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_xinghai_square_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t0_0, 99) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t0_1, 100) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t0_2, 101) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t1_0, 102) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t1_1, 103) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t1_2, 104) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t2_0, 105) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t2_1, 106) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_yellow_crane_tower_t2_2, 107) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: yct_layout_v0_2_2;
+    }
+}
+
+tilelayout layout_ind_yellow_crane_tower {
+    0, 0: ind_yellow_crane_tower_t0_0;
+    0, 1: ind_yellow_crane_tower_t0_1;
+    0, 2: ind_yellow_crane_tower_t0_2;
+    1, 0: ind_yellow_crane_tower_t1_0;
+    1, 1: ind_yellow_crane_tower_t1_1;
+    1, 2: ind_yellow_crane_tower_t1_2;
+    2, 0: ind_yellow_crane_tower_t2_0;
+    2, 1: ind_yellow_crane_tower_t2_1;
+    2, 2: ind_yellow_crane_tower_t2_2;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_yellow_crane_tower_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 3 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 2 + LOAD_TEMP(3) / 4; MAIL: 1 + LOAD_TEMP(0) / 4; GOOD: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(3) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_yellow_crane_tower_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_yellow_crane_tower_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_yellow_crane_tower, 7) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_YELLOW_CRANE_TOWER);
+        layouts: [layout_ind_yellow_crane_tower];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("GOOD", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 3;
+        prob_in_game: 0;
+        map_colour: 178;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_yellow_crane_tower_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t0_0, 108) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_0_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t0_1, 109) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_0_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t0_2, 110) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_0_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t1_0, 111) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_1_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t1_1, 112) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_1_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t1_2, 113) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_1_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t2_0, 114) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_2_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t2_1, 115) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_2_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t2_2, 116) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_2_2;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t3_0, 117) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_3_0;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t3_1, 118) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_3_1;
+    }
+}
+item(FEAT_INDUSTRYTILES, ind_gate_to_the_east_t3_2, 119) {
+    property {
+        substitute: 0;
+        special_flags: bitmask(INDTILE_FLAG_ACCEPT_ALL);
+        land_shape_flags: bitmask(LSF_ONLY_ON_FLAT_LAND);
+    }
+    graphics {
+        default: gte_layout_v0_3_2;
+    }
+}
+
+tilelayout layout_ind_gate_to_the_east {
+    0, 0: ind_gate_to_the_east_t0_0;
+    0, 1: ind_gate_to_the_east_t0_1;
+    0, 2: ind_gate_to_the_east_t0_2;
+    1, 0: ind_gate_to_the_east_t1_0;
+    1, 1: ind_gate_to_the_east_t1_1;
+    1, 2: ind_gate_to_the_east_t1_2;
+    2, 0: ind_gate_to_the_east_t2_0;
+    2, 1: ind_gate_to_the_east_t2_1;
+    2, 2: ind_gate_to_the_east_t2_2;
+    3, 0: ind_gate_to_the_east_t3_0;
+    3, 1: ind_gate_to_the_east_t3_1;
+    3, 2: ind_gate_to_the_east_t3_2;
+}
+
+// OR-delivery production callback: capture waiting amounts BEFORE consuming
+// any input (temp registers), so delivering ANY ONE accepted cargo type adds its
+// bonus output. Zero input still yields the fixed baseline every 256 ticks.
+produce(ind_gate_to_the_east_prod,
+    [PASS: LOAD_TEMP(0); MAIL: LOAD_TEMP(1); GOOD: LOAD_TEMP(2); VALU: LOAD_TEMP(3);],
+    [PASS: 4 + LOAD_TEMP(1) / 4 + LOAD_TEMP(2) / 4 + LOAD_TEMP(3) / 2; MAIL: 1 + LOAD_TEMP(0) / 4; VALU: 1 + LOAD_TEMP(0) / 4 + LOAD_TEMP(2) / 4;]
+)
+
+switch(FEAT_INDUSTRIES, SELF, ind_gate_to_the_east_prod_cb, [STORE_TEMP(incoming_cargo_waiting("PASS"), 0), STORE_TEMP(incoming_cargo_waiting("MAIL"), 1), STORE_TEMP(incoming_cargo_waiting("GOOD"), 2), STORE_TEMP(incoming_cargo_waiting("VALU"), 3)]) {
+    ind_gate_to_the_east_prod;
+}
+
+item(FEAT_INDUSTRIES, ind_gate_to_the_east, 8) {
+    property {
+        substitute: INDUSTRYTYPE_TEMPERATE_FACTORY;
+        name: string(STR_GATE_TO_THE_EAST);
+        layouts: [layout_ind_gate_to_the_east];
+        life_type: IND_LIFE_TYPE_BLACK_HOLE;
+        cargo_types: [
+            produce_cargo("PASS", 0),
+            produce_cargo("MAIL", 0),
+            produce_cargo("VALU", 0),
+            accept_cargo("PASS"),
+            accept_cargo("MAIL"),
+            accept_cargo("GOOD"),
+            accept_cargo("VALU")
+        ];
+        prob_map_gen: 4;
+        prob_in_game: 0;
+        map_colour: 154;
+        spec_flags: bitmask(IND_FLAG_BUILT_NEAR_TOWN, IND_FLAG_DO_NOT_FORCE_INSTANCE_AT_MAP_GENERATION, IND_FLAG_DO_NOT_CLAMP_PASSENGER_PRODUCTION, IND_FLAG_LONG_CARGO_TYPE_LISTS);
+        fund_cost_multiplier: 200;
+        remove_cost_multiplier: 60;
+    }
+    graphics {
+        produce_256_ticks: ind_gate_to_the_east_prod_cb;
+        cargo_subtype_display: ind_cargo_subtype_display_cb;
+    }
+}
